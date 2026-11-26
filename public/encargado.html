@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Panel de Encargado | Control de Laboratorio</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body>
+    <header class="navbar">
+      <h1>Gestión Operativa de Laboratorio</h1>
+      <div class="navbar-actions">
+        <span id="nav-extra"></span>
+        <a href="/catalogo.html">Vista Catalogo</a>
+        <span id="user-info"></span>
+        <button id="btn-logout" class="btn btn-secondary btn-sm">
+          Cerrar sesión
+        </button>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="global-alert" class="alert"></div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="tab-prestamos">
+          Prestamos y Solicitudes
+        </button>
+        <button class="tab-btn" data-tab="tab-inventario">
+          Inventario de Equipos
+        </button>
+        <button class="tab-btn" data-tab="tab-mantenimiento">
+          Mantenimientos
+        </button>
+      </div>
+
+      <!-- TAB 1: PRESTAMOS -->
+      <section id="tab-prestamos" class="tab-panel active">
+        <div class="card">
+          <div
+            style="
+              display: flex;
+              flex-wrap: wrap;
+              justify-content: space-between;
+              align-items: center;
+              gap: 0.5rem;
+              margin-bottom: 1rem;
+            "
+          >
+            <h3 style="margin: 0">Control de Prestamos</h3>
+            <select id="filtro-estado-prestamo" style="max-width: 220px">
+              <option value="">Todos los estados</option>
+              <option value="Solicitado">Solicitados (Pendientes)</option>
+              <option value="Aprobado">Aprobados (Por entregar)</option>
+              <option value="Activo">Activos</option>
+              <option value="Vencido">Vencidos</option>
+              <option value="Devuelto">Devueltos</option>
+              <option value="Rechazado">Rechazados</option>
+            </select>
+          </div>
+
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Folio</th>
+                  <th>Solicitante</th>
+                  <th>Equipos</th>
+                  <th>Fechas</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-prestamos"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: INVENTARIO -->
+      <section id="tab-inventario" class="tab-panel">
+        <div class="card">
+          <h3 id="titulo-form-equipo">Registrar Nuevo Equipo</h3>
+          <form id="equipo-form" class="grid-form">
+            <input type="hidden" id="eq-id" />
+            <div class="form-group">
+              <label for="eq-nombre">Nombre del equipo *</label>
+              <input type="text" id="eq-nombre" required />
+            </div>
+            <div class="form-group">
+              <label for="eq-serie">Número de serie</label>
+              <input type="text" id="eq-serie" placeholder="Único" />
+            </div>
+            <div class="form-group">
+              <label for="eq-categoria">Categoría *</label>
+              <select id="eq-categoria" required></select>
+            </div>
+            <div class="form-group">
+              <label for="eq-laboratorio">Laboratorio *</label>
+              <select id="eq-laboratorio" required></select>
+            </div>
+            <div class="form-group" id="grupo-eq-estado" style="display: none">
+              <label for="eq-estado">Estado</label>
+              <select id="eq-estado">
+                <option value="Disponible">Disponible</option>
+                <option value="En mantenimiento">En mantenimiento</option>
+                <option value="Baja">Baja</option>
+              </select>
+            </div>
+            <div class="form-group acciones-cell">
+              <button type="submit" class="btn btn-primary">
+                Guardar Equipo
+              </button>
+              <button
+                type="button"
+                id="btn-cancelar-equipo"
+                class="btn btn-secondary"
+                style="display: none"
+              >
+                Cancelar
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Inventario Registrado</h3>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nombre</th>
+                  <th>No. Serie</th>
+                  <th>Categoría</th>
+                  <th>Laboratorio</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-inventario"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MANTENIMIENTOS -->
+      <section id="tab-mantenimiento" class="tab-panel">
+        <div class="card">
+          <h3>Enviar Equipo a Mantenimiento</h3>
+          <form id="mant-form" class="grid-form">
+            <div class="form-group">
+              <label for="mant-equipo">Equipo disponible *</label>
+              <select id="mant-equipo" required></select>
+            </div>
+            <div class="form-group">
+              <label for="mant-desc">Descripción de falla o servicio *</label>
+              <input
+                type="text"
+                id="mant-desc"
+                required
+                placeholder="Ej. Calibración anual o cambio de fusible"
+              />
+            </div>
+            <div class="form-group">
+              <button type="submit" class="btn btn-warning btn-block">
+                Registrar Mantenimiento
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Historial de Mantenimientos</h3>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Equipo</th>
+                  <th>Responsable</th>
+                  <th>Inicio</th>
+                  <th>Fin</th>
+                  <th>Descripción</th>
+                  <th>Acción</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-mantenimientos"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- MODAL GENERICO PARA ENTREGAS, DEVOLUCIONES Y RECHAZOS -->
+    <div id="modal-backdrop" class="modal-backdrop">
+      <div class="modal">
+        <h3
+          id="modal-titulo"
+          style="color: var(--primary); margin-bottom: 1rem"
+        >
+          Acción
+        </h3>
+        <form id="modal-form">
+          <div id="modal-contenido"></div>
+          <div class="modal-actions">
+            <button
+              type="button"
+              id="btn-cerrar-modal"
+              class="btn btn-secondary"
+            >
+              Cancelar
+            </button>
+            <button type="submit" class="btn btn-primary">Confirmar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="/js/encargado.js"></script>
+  </body>
+</html>

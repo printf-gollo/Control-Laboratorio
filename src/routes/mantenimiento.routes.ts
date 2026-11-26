@@ -9,7 +9,7 @@ import { verificarToken, permitirRoles } from "../middlewares/auth.middleware";
 
 const router = Router();
 
-// Gestión de mantenimientos (CU09 - Encargado y Administrador)
+// Gestion de mantenimientos (CU09 - Encargado y Administrador)
 router.use(verificarToken, permitirRoles("Encargado", "Administrador"));
 
 router.get("/", listarMantenimientos);
@@ -19,11 +19,11 @@ router.post(
   [
     body("id_equipo")
       .isInt({ min: 1 })
-      .withMessage("Selecciona un equipo válido"),
+      .withMessage("Selecciona un equipo valido"),
     body("descripcion")
       .trim()
       .notEmpty()
-      .withMessage("La descripción del mantenimiento es obligatoria"),
+      .withMessage("La descripcion del mantenimiento es obligatoria"),
   ],
   registrarMantenimiento,
 );

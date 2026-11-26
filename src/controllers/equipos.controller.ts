@@ -22,7 +22,7 @@ interface EquipoRow extends RowDataPacket {
   laboratorio_ubicacion: string | null;
 }
 
-// GET /api/equipos/categorias - Obtener categorías para filtros y formularios
+// GET /api/equipos/categorias - Obtener categorias para filtros y formularios
 export const listarCategorias = async (
   _req: Request,
   res: Response,
@@ -33,8 +33,8 @@ export const listarCategorias = async (
     );
     res.json(rows);
   } catch (error) {
-    console.error("Error al listar categorías:", error);
-    res.status(500).json({ mensaje: "Error interno al obtener categorías." });
+    console.error("Error al listar categorias:", error);
+    res.status(500).json({ mensaje: "Error interno al obtener categorias." });
   }
 };
 
@@ -54,7 +54,7 @@ export const listarLaboratorios = async (
   }
 };
 
-// GET /api/equipos - Consultar catálogo y disponibilidad con filtros (RF04 / CU04 / HU03)
+// GET /api/equipos - Consultar catalogo y disponibilidad con filtros (RF04 / CU04 / HU03)
 export const listarEquipos = async (
   req: Request,
   res: Response,
@@ -75,7 +75,7 @@ export const listarEquipos = async (
     if (!Number.isInteger(catId)) {
       res
         .status(400)
-        .json({ mensaje: "El parámetro id_categoria debe ser numérico." });
+        .json({ mensaje: "El parametro id_categoria debe ser numerico." });
       return;
     }
     condiciones.push("e.id_categoria = ?");
@@ -87,7 +87,7 @@ export const listarEquipos = async (
     if (!Number.isInteger(labId)) {
       res
         .status(400)
-        .json({ mensaje: "El parámetro id_laboratorio debe ser numérico." });
+        .json({ mensaje: "El parametro id_laboratorio debe ser numerico." });
       return;
     }
     condiciones.push("e.id_laboratorio = ?");
@@ -120,7 +120,7 @@ export const listarEquipos = async (
     console.error("Error al listar equipos:", error);
     res
       .status(500)
-      .json({ mensaje: "Error interno al consultar el catálogo de equipos." });
+      .json({ mensaje: "Error interno al consultar el catalogo de equipos." });
   }
 };
 
@@ -131,7 +131,7 @@ export const obtenerEquipo = async (
 ): Promise<void> => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) {
-    res.status(400).json({ mensaje: "ID de equipo inválido." });
+    res.status(400).json({ mensaje: "ID de equipo invalido." });
     return;
   }
 
@@ -167,12 +167,10 @@ export const crearEquipo = async (
 ): Promise<void> => {
   const errores = validationResult(req);
   if (!errores.isEmpty()) {
-    res
-      .status(400)
-      .json({
-        mensaje: "Datos del equipo inválidos.",
-        errores: errores.array(),
-      });
+    res.status(400).json({
+      mensaje: "Datos del equipo invalidos.",
+      errores: errores.array(),
+    });
     return;
   }
 
@@ -183,29 +181,27 @@ export const crearEquipo = async (
       : null;
 
   try {
-    // 1. Verificar unicidad de numero_serie si se proporcionó (HU02)
+    // 1. Verificar unicidad de numero_serie si se proporcion0 (HU02)
     if (serieLimpia) {
       const [duplicados] = await pool.execute<RowDataPacket[]>(
         "SELECT id_equipo FROM EQUIPO WHERE numero_serie = ?",
         [serieLimpia],
       );
       if (duplicados.length > 0) {
-        res
-          .status(409)
-          .json({
-            mensaje: "Ya existe un equipo registrado con ese número de serie.",
-          });
+        res.status(409).json({
+          mensaje: "Ya existe un equipo registrado con ese numero de serie.",
+        });
         return;
       }
     }
 
-    // 2. Validar existencia de categoría y laboratorio
+    // 2. Validar existencia de categoria y laboratorio
     const [cats] = await pool.execute<RowDataPacket[]>(
       "SELECT id_categoria FROM CATEGORIA WHERE id_categoria = ?",
       [id_categoria],
     );
     if (cats.length === 0) {
-      res.status(400).json({ mensaje: "La categoría seleccionada no existe." });
+      res.status(400).json({ mensaje: "La categoria seleccionada no existe." });
       return;
     }
 
@@ -237,7 +233,7 @@ export const crearEquipo = async (
   }
 };
 
-// PUT /api/equipos/:id - Actualizar información de un equipo (RF03 / CU03)
+// PUT /api/equipos/:id - Actualizar informaci0n de un equipo (RF03 / CU03)
 export const actualizarEquipo = async (
   req: Request,
   res: Response,
@@ -246,13 +242,13 @@ export const actualizarEquipo = async (
   if (!errores.isEmpty()) {
     res
       .status(400)
-      .json({ mensaje: "Datos inválidos.", errores: errores.array() });
+      .json({ mensaje: "Datos invalidos.", errores: errores.array() });
     return;
   }
 
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) {
-    res.status(400).json({ mensaje: "ID de equipo inválido." });
+    res.status(400).json({ mensaje: "ID de equipo invalido." });
     return;
   }
 
@@ -265,7 +261,7 @@ export const actualizarEquipo = async (
 
   if (estado && !ESTADOS_VALIDOS.includes(estado)) {
     res.status(400).json({
-      mensaje: `Estado inválido. Valores permitidos: ${ESTADOS_VALIDOS.join(", ")}.`,
+      mensaje: `Estado invalido. Valores permitidos: ${ESTADOS_VALIDOS.join(", ")}.`,
     });
     return;
   }
@@ -277,11 +273,9 @@ export const actualizarEquipo = async (
         [serieLimpia, id],
       );
       if (duplicados.length > 0) {
-        res
-          .status(409)
-          .json({
-            mensaje: "Otro equipo ya tiene registrado ese número de serie.",
-          });
+        res.status(409).json({
+          mensaje: "Otro equipo ya tiene registrado ese numero de serie.",
+        });
         return;
       }
     }
@@ -312,14 +306,14 @@ export const actualizarEquipo = async (
   }
 };
 
-// PATCH /api/equipos/:id/baja - Baja lógica del equipo (Integridad referencial / CU03)
+// PATCH /api/equipos/:id/baja - Baja l0gica del equipo (Integridad referencial / CU03)
 export const darDeBajaEquipo = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) {
-    res.status(400).json({ mensaje: "ID de equipo inválido." });
+    res.status(400).json({ mensaje: "ID de equipo invalido." });
     return;
   }
 

@@ -38,12 +38,10 @@ export const registrarMantenimiento = async (
 ): Promise<void> => {
   const errores = validationResult(req);
   if (!errores.isEmpty()) {
-    res
-      .status(400)
-      .json({
-        mensaje: "Datos de mantenimiento inválidos.",
-        errores: errores.array(),
-      });
+    res.status(400).json({
+      mensaje: "Datos de mantenimiento invalidos.",
+      errores: errores.array(),
+    });
     return;
   }
 
@@ -67,12 +65,10 @@ export const registrarMantenimiento = async (
 
     if (equipo.estado === "Prestado") {
       await connection.rollback();
-      res
-        .status(400)
-        .json({
-          mensaje:
-            "No se puede enviar a mantenimiento un equipo que está prestado.",
-        });
+      res.status(400).json({
+        mensaje:
+          "No se puede enviar a mantenimiento un equipo que esta prestado.",
+      });
       return;
     }
 
@@ -98,7 +94,7 @@ export const registrarMantenimiento = async (
     await connection.commit();
     res.status(201).json({
       mensaje:
-        "Mantenimiento registrado. El equipo quedó bloqueado para préstamos.",
+        "Mantenimiento registrado. El equipo quedo bloqueado para prestamos.",
       id_mantenimiento: result.insertId,
     });
   } catch (error) {
@@ -119,7 +115,7 @@ export const cerrarMantenimiento = async (
 ): Promise<void> => {
   const idMant = Number(req.params.id);
   if (!Number.isInteger(idMant)) {
-    res.status(400).json({ mensaje: "ID de mantenimiento inválido." });
+    res.status(400).json({ mensaje: "ID de mantenimiento invalido." });
     return;
   }
 

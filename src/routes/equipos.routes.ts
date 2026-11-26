@@ -13,16 +13,16 @@ import { verificarToken, permitirRoles } from "../middlewares/auth.middleware";
 
 const router = Router();
 
-// Todas las consultas requieren sesión iniciada
+// Todas las consultas requieren sesion iniciada
 router.use(verificarToken);
 
-// Catálogos auxiliares y consulta general (CU04 - Todos los roles)
+// Catalogos auxiliares y consulta general (CU04 - Todos los roles)
 router.get("/categorias", listarCategorias);
 router.get("/laboratorios", listarLaboratorios);
 router.get("/", listarEquipos);
 router.get("/:id", obtenerEquipo);
 
-// Operaciones de gestión de inventario (CU03 - Solo Administrador y Encargado)
+// Operaciones de gestion de inventario (CU03 - Solo Administrador y Encargado)
 router.post(
   "/",
   permitirRoles("Administrador", "Encargado"),
@@ -33,10 +33,10 @@ router.post(
       .withMessage("El nombre del equipo es obligatorio"),
     body("id_categoria")
       .isInt({ min: 1 })
-      .withMessage("Selecciona una categoría válida"),
+      .withMessage("Selecciona una categoria valida"),
     body("id_laboratorio")
       .isInt({ min: 1 })
-      .withMessage("Selecciona un laboratorio válido"),
+      .withMessage("Selecciona un laboratorio valido"),
   ],
   crearEquipo,
 );
@@ -51,10 +51,10 @@ router.put(
       .withMessage("El nombre del equipo es obligatorio"),
     body("id_categoria")
       .isInt({ min: 1 })
-      .withMessage("Selecciona una categoría válida"),
+      .withMessage("Selecciona una categoria valida"),
     body("id_laboratorio")
       .isInt({ min: 1 })
-      .withMessage("Selecciona un laboratorio válido"),
+      .withMessage("Selecciona un laboratorio valido"),
   ],
   actualizarEquipo,
 );

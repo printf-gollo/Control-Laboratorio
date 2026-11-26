@@ -1,12 +1,6 @@
-# Dependencias de Node
 node_modules/
-
-# Credenciales y variables de entorno
 .env
-
-# Archivos compilados de TypeScript
 dist/
 build/
-
-# Logs de errores
 npm-debug.log*
+coverage/

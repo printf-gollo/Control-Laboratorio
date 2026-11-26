@@ -33,7 +33,7 @@ export const crearUsuario = async (
   if (!errores.isEmpty()) {
     res
       .status(400)
-      .json({ mensaje: "Datos inválidos.", errores: errores.array() });
+      .json({ mensaje: "Datos invalidos.", errores: errores.array() });
     return;
   }
 
@@ -49,7 +49,7 @@ export const crearUsuario = async (
     if (existentes.length > 0) {
       res
         .status(409)
-        .json({ mensaje: "El correo electrónico ya está registrado." });
+        .json({ mensaje: "El correo electronico ya esta registrado." });
       return;
     }
 
@@ -81,7 +81,7 @@ export const actualizarUsuario = async (
   if (!errores.isEmpty()) {
     res
       .status(400)
-      .json({ mensaje: "Datos inválidos.", errores: errores.array() });
+      .json({ mensaje: "Datos invalidos.", errores: errores.array() });
     return;
   }
 
@@ -98,7 +98,7 @@ export const actualizarUsuario = async (
     if (duplicados.length > 0) {
       res
         .status(409)
-        .json({ mensaje: "Otro usuario ya utiliza ese correo electrónico." });
+        .json({ mensaje: "Otro usuario ya utiliza ese correo electronico." });
       return;
     }
 
@@ -126,7 +126,7 @@ export const actualizarUsuario = async (
   }
 };
 
-// PATCH /api/usuarios/:id/estado - Baja lógica / Reactivación (HU09)
+// PATCH /api/usuarios/:id/estado - Baja logica / Reactivacion (HU09)
 export const cambiarEstadoUsuario = async (
   req: Request,
   res: Response,
@@ -141,11 +141,11 @@ export const cambiarEstadoUsuario = async (
     return;
   }
 
-  // Evitar que el administrador se desactive a sí mismo
+  // Evitar que el administrador se desactive a si mismo
   if (req.user && req.user.id_usuario === Number(id) && estado === "Inactivo") {
     res
       .status(400)
-      .json({ mensaje: "No puedes desactivar tu propia cuenta en sesión." });
+      .json({ mensaje: "No puedes desactivar tu propia cuenta en sesion." });
     return;
   }
 

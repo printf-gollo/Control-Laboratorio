@@ -8,7 +8,7 @@ const router = Router();
 router.post(
   "/login",
   [
-    body("correo").isEmail().normalizeEmail().withMessage("Correo inválido"),
+    body("correo").isEmail().normalizeEmail().withMessage("Correo invalido"),
     body("password").notEmpty().withMessage("La contraseña es requerida"),
   ],
   login,

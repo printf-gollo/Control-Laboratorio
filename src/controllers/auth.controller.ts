@@ -21,7 +21,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
   const errores = validationResult(req);
   if (!errores.isEmpty()) {
     res.status(400).json({
-      mensaje: "Datos de inicio de sesión inválidos.",
+      mensaje: "Datos de inicio de sesion invalidos.",
       errores: errores.array(),
     });
     return;
@@ -42,13 +42,13 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
     const usuario = rows[0];
 
-    // Si no existe el correo, devolvemos mensaje genérico (HU01)
+    // Si no existe el correo, devolvemos mensaje generico (HU01)
     if (!usuario) {
-      res.status(401).json({ mensaje: "Credenciales inválidas." });
+      res.status(401).json({ mensaje: "Credenciales invalidas." });
       return;
     }
 
-    // 2. Verificar baja lógica (HU09)
+    // 2. Verificar baja logica (HU09)
     if (usuario.estado !== "Activo") {
       res.status(403).json({
         mensaje:
@@ -57,14 +57,14 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // 3. Verificar si la cuenta está bloqueada temporalmente (HU01)
+    // 3. Verificar si la cuenta esta bloqueada temporalmente (HU01)
     if (
       usuario.bloqueado_hasta &&
       new Date(usuario.bloqueado_hasta) > new Date()
     ) {
       res.status(429).json({
         mensaje:
-          "Cuenta bloqueada temporalmente por múltiples intentos fallidos. Intenta en 15 minutos.",
+          "Cuenta bloqueada temporalmente por multiples intentos fallidos. Intenta en 15 minutos.",
       });
       return;
     }
@@ -87,7 +87,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         );
         res.status(429).json({
           mensaje:
-            "Has excedido el límite de 5 intentos. Cuenta bloqueada por 15 minutos.",
+            "Has excedido el limite de 5 intentos. Cuenta bloqueada por 15 minutos.",
         });
         return;
       }
@@ -97,7 +97,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         [nuevosIntentos, usuario.id_usuario],
       );
 
-      res.status(401).json({ mensaje: "Credenciales inválidas." });
+      res.status(401).json({ mensaje: "Credenciales invalidas." });
       return;
     }
 
@@ -125,7 +125,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     const token = jwt.sign(payload, secret, signOptions);
 
     res.json({
-      mensaje: "Inicio de sesión exitoso",
+      mensaje: "Inicio de sesion exitoso",
       token,
       usuario: payload,
     });

@@ -13,10 +13,10 @@ const router = Router();
 
 router.use(verificarToken);
 
-// Consultar préstamos (Solicitante ve su historial CU10; Encargado/Admin ven todos)
+// Consultar prestamos (Solicitante ve su historial CU10; Encargado/Admin ven todos)
 router.get("/", listarPrestamos);
 
-// Solicitar préstamo (CU05 - Solicitante)
+// Solicitar prestamo (CU05 - Solicitante)
 router.post(
   "/",
   permitirRoles("Solicitante", "Administrador"),
@@ -26,7 +26,7 @@ router.post(
       .withMessage("La fecha de inicio es obligatoria"),
     body("fecha_limite")
       .notEmpty()
-      .withMessage("La fecha límite de devolución es obligatoria"),
+      .withMessage("La fecha limite de devolucion es obligatoria"),
     body("equipos")
       .isArray({ min: 1 })
       .withMessage("Debes incluir al menos un equipo"),
@@ -34,7 +34,7 @@ router.post(
   solicitarPrestamo,
 );
 
-// Gestión operativa del préstamo (CU06, CU07, CU08 - Encargado y Administrador)
+// Gestion operativa del prestamo (CU06, CU07, CU08 - Encargado y Administrador)
 router.patch(
   "/:id/responder",
   permitirRoles("Encargado", "Administrador"),

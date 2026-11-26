@@ -17,7 +17,7 @@ declare global {
   }
 }
 
-// 1. Verifica que la petición traiga un JWT válido en el header Authorization
+// 1. Verifica que la peticion traiga un JWT valido en el header Authorization
 export const verificarToken = (
   req: Request,
   res: Response,
@@ -29,7 +29,7 @@ export const verificarToken = (
   if (!token) {
     res
       .status(401)
-      .json({ mensaje: "Acceso denegado. Inicia sesión para continuar." });
+      .json({ mensaje: "Acceso denegado. Inicia sesion para continuar." });
     return;
   }
 
@@ -39,17 +39,17 @@ export const verificarToken = (
     req.user = decoded;
     next();
   } catch {
-    res.status(403).json({ mensaje: "Tu sesión ha expirado o es inválida." });
+    res.status(403).json({ mensaje: "Tu sesion ha expirado o es invalida." });
   }
 };
 
-// 2. Verifica que el rol del usuario esté dentro de los permitidos para esa ruta
+// 2. Verifica que el rol del usuario este dentro de los permitidos para esa ruta
 export const permitirRoles = (...rolesPermitidos: AuthPayload["rol"][]) => {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user || !rolesPermitidos.includes(req.user.rol)) {
       res
         .status(403)
-        .json({ mensaje: "No tienes permisos para realizar esta acción." });
+        .json({ mensaje: "No tienes permisos para realizar esta accion." });
       return;
     }
     next();
