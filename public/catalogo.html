@@ -1,15 +1,17 @@
-```
 <!doctype html>
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Catalogo y Prestamos | Laboratorio</title>
+    <title>Catalogo y Prestamos | Administrador de laboratorios</title>
     <link rel="stylesheet" href="/css/styles.css" />
   </head>
   <body>
     <header class="navbar">
-      <h1>Prestamo de Equipos de Laboratorio</h1>
+      <div class="navbar-brand">
+        <img src="/logouaa.png" alt="Logo UAA" class="navbar-logo" />
+        <h1>Administrador de laboratorios</h1>
+      </div>
       <div class="navbar-actions">
         <span id="nav-extra"></span>
         <span id="user-info"></span>
@@ -31,11 +33,15 @@
         </button>
       </div>
 
-      <!-- PESTAÑA 1: CATALOGO + CARRITO DE SOLICITUD -->
+      <!-- PESTAÑA 1: BUSCAR EQUIPOS + NUEVA SOLICITUD -->
       <section id="tab-catalogo" class="tab-panel active">
         <div class="card">
-          <h3>Buscar Equipos</h3>
-          <form id="filtro-form" class="grid-form">
+          <h3>Buscar Equipos por Laboratorio</h3>
+          <form
+            id="filtro-form"
+            class="grid-form"
+            style="margin-bottom: 1.25rem"
+          >
             <div class="form-group">
               <label for="f-nombre">Nombre o No. Serie</label>
               <input
@@ -65,42 +71,34 @@
                 <option value="En mantenimiento">En mantenimiento</option>
               </select>
             </div>
-            <div class="form-group">
-              <button type="submit" class="btn btn-primary btn-block">
-                Filtrar
+            <div class="form-group acciones-cell">
+              <button type="submit" class="btn btn-primary">Filtrar</button>
+              <button
+                type="button"
+                id="btn-limpiar-catalogo"
+                class="btn btn-secondary"
+              >
+                Ver todos
               </button>
             </div>
           </form>
-        </div>
 
-        <div class="card">
-          <h3>Equipos Disponibles</h3>
-          <div class="table-responsive">
-            <table>
-              <thead>
-                <tr>
-                  <th>Equipo</th>
-                  <th>No. Serie</th>
-                  <th>Categoria</th>
-                  <th>Laboratorio</th>
-                  <th>Estado</th>
-                  <th>Accion</th>
-                </tr>
-              </thead>
-              <tbody id="tabla-equipos"></tbody>
-            </table>
+          <div id="contenedor-catalogo-labs">
+            <p class="text-muted">Cargando equipos...</p>
           </div>
         </div>
 
         <div class="card">
           <h3>
             Nueva Solicitud de Prestamo (<span id="contador-seleccion">0</span>
-            seleccionados)
+            unidades seleccionadas)
           </h3>
           <ul
             id="lista-seleccionados"
             style="margin-bottom: 1rem; padding-left: 1.25rem"
-          ></ul>
+          >
+            <li class="text-muted">Aun no has seleccionado equipos.</li>
+          </ul>
 
           <form id="solicitud-form" class="grid-form">
             <div class="form-group">
@@ -131,20 +129,61 @@
       <!-- PESTAÑA 2: MI HISTORIAL -->
       <section id="tab-historial" class="tab-panel">
         <div class="card">
-          <h3>Mis Prestamos y Solicitudes</h3>
+          <h3 id="titulo-historial">Mis Prestamos y Solicitudes</h3>
+          <p
+            id="subtitulo-historial"
+            class="text-muted"
+            style="margin-bottom: 0.9rem"
+          ></p>
+
+          <form
+            id="buscar-historial-form"
+            class="grid-form"
+            style="margin-bottom: 1rem"
+          >
+            <div class="form-group">
+              <label for="hist-folio">Buscar por Folio</label>
+              <input
+                type="number"
+                id="hist-folio"
+                min="1"
+                placeholder="Ej. 1"
+              />
+            </div>
+            <div class="form-group">
+              <label for="hist-fecha">Buscar por Fecha</label>
+              <input type="date" id="hist-fecha" />
+            </div>
+            <div class="form-group acciones-cell">
+              <button type="submit" class="btn btn-primary">Filtrar</button>
+              <button
+                type="button"
+                id="btn-limpiar-historial"
+                class="btn btn-secondary"
+              >
+                Ver todos
+              </button>
+            </div>
+          </form>
+
           <div class="table-responsive">
             <table>
               <thead>
                 <tr>
                   <th>Folio</th>
-                  <th>Equipos Solicitados</th>
-                  <th>Inicio</th>
+                  <th id="col-hist-alumno" style="display: none">Alumno</th>
+                  <th>Equipos y Unidades</th>
+                  <th>Inicio / Solicitud</th>
                   <th>Devolucion Prevista</th>
                   <th>Estado</th>
                   <th>Observaciones</th>
                 </tr>
               </thead>
-              <tbody id="tabla-historial"></tbody>
+              <tbody id="tabla-historial">
+                <tr>
+                  <td colspan="7" class="text-muted">Cargando historial...</td>
+                </tr>
+              </tbody>
             </table>
           </div>
         </div>

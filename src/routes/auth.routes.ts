@@ -1,19 +1,16 @@
 import { Router } from "express";
 import { body } from "express-validator";
-import { login, obtenerPerfil } from "../controllers/auth.controller";
-import { verificarToken } from "../middlewares/auth.middleware";
+import { login } from "../controllers/auth.controller";
 
 const router = Router();
 
 router.post(
   "/login",
   [
-    body("correo").isEmail().normalizeEmail().withMessage("Correo invalido"),
-    body("password").notEmpty().withMessage("La contraseña es requerida"),
+    body("correo").trim().notEmpty().withMessage("Ingresa tu correo o ID"),
+    body("password").notEmpty().withMessage("La contraseña es obligatoria"),
   ],
   login,
 );
-
-router.get("/me", verificarToken, obtenerPerfil);
 
 export default router;

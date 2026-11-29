@@ -1,140 +1,102 @@
 import { Request, Response } from "express";
-import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
 import { RowDataPacket } from "mysql2";
 import { validationResult } from "express-validator";
-import { pool } from "../db"; // Ajusta a "import pool from '../db'" si usaste export default
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { pool } from "../db";
 
-interface UsuarioDB extends RowDataPacket {
+interface UsuarioAuthRow extends RowDataPacket {
   id_usuario: number;
   nombre: string;
   correo: string;
   password_hash: string;
-  id_rol: number;
-  rol_nombre: "Administrador" | "Encargado" | "Solicitante";
-  estado: string;
-  intentos_fallidos: number;
-  bloqueado_hasta: Date | null;
+  activo?: number;
+  rol: "Alumno" | "Encargado" | "Administrador";
 }
+
+const getJwtSecret = (): string => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error(
+      "JWT_SECRET no esta configurado en las variables de entorno.",
+    );
+  }
+  return secret;
+};
 
 export const login = async (req: Request, res: Response): Promise<void> => {
   const errores = validationResult(req);
   if (!errores.isEmpty()) {
-    res.status(400).json({
-      mensaje: "Datos de inicio de sesion invalidos.",
-      errores: errores.array(),
-    });
+    res
+      .status(400)
+      .json({
+        mensaje: "Datos de acceso invalidos.",
+        errores: errores.array(),
+      });
     return;
   }
 
-  const { correo, password } = req.body;
+  const identificador = String(req.body.correo || "").trim();
+  const { password } = req.body as { password: string };
+  const esIdNumerico = /^\d{6}$/.test(identificador);
 
   try {
-    // 1. Buscar usuario y unir con ROL mediante consulta parametrizada
-    const [rows] = await pool.execute<UsuarioDB[]>(
-      `SELECT u.id_usuario, u.nombre, u.correo, u.password_hash, u.id_rol, 
-              r.nombre AS rol_nombre, u.estado, u.intentos_fallidos, u.bloqueado_hasta
+    const [rows] = await pool.execute<UsuarioAuthRow[]>(
+      `SELECT u.id_usuario, u.nombre, u.correo, u.password_hash, u.activo, r.nombre AS rol
        FROM USUARIO u
        INNER JOIN ROL r ON u.id_rol = r.id_rol
-       WHERE u.correo = ?`,
-      [correo],
+       WHERE ${esIdNumerico ? "u.id_usuario = ?" : "u.correo = ?"}`,
+      [esIdNumerico ? Number(identificador) : identificador],
     );
 
     const usuario = rows[0];
-
-    // Si no existe el correo, devolvemos mensaje generico (HU01)
     if (!usuario) {
-      res.status(401).json({ mensaje: "Credenciales invalidas." });
+      res.status(401).json({ mensaje: "Credenciales incorrectas." });
       return;
     }
 
-    // 2. Verificar baja logica (HU09)
-    if (usuario.estado !== "Activo") {
-      res.status(403).json({
-        mensaje:
-          "Tu cuenta se encuentra desactivada. Contacta al administrador.",
-      });
+    if (usuario.activo === 0) {
+      res
+        .status(403)
+        .json({
+          mensaje:
+            "Tu cuenta se encuentra desactivada. Contacta al administrador.",
+        });
       return;
     }
 
-    // 3. Verificar si la cuenta esta bloqueada temporalmente (HU01)
-    if (
-      usuario.bloqueado_hasta &&
-      new Date(usuario.bloqueado_hasta) > new Date()
-    ) {
-      res.status(429).json({
-        mensaje:
-          "Cuenta bloqueada temporalmente por multiples intentos fallidos. Intenta en 15 minutos.",
-      });
-      return;
-    }
-
-    // 4. Comparar contraseña contra el hash guardado
     const passwordValida = await bcrypt.compare(
       password,
       usuario.password_hash,
     );
-
     if (!passwordValida) {
-      const nuevosIntentos = usuario.intentos_fallidos + 1;
-
-      if (nuevosIntentos >= 5) {
-        await pool.execute(
-          `UPDATE USUARIO 
-           SET intentos_fallidos = 0, bloqueado_hasta = DATE_ADD(NOW(), INTERVAL 15 MINUTE) 
-           WHERE id_usuario = ?`,
-          [usuario.id_usuario],
-        );
-        res.status(429).json({
-          mensaje:
-            "Has excedido el limite de 5 intentos. Cuenta bloqueada por 15 minutos.",
-        });
-        return;
-      }
-
-      await pool.execute(
-        "UPDATE USUARIO SET intentos_fallidos = ? WHERE id_usuario = ?",
-        [nuevosIntentos, usuario.id_usuario],
-      );
-
-      res.status(401).json({ mensaje: "Credenciales invalidas." });
+      res.status(401).json({ mensaje: "Credenciales incorrectas." });
       return;
     }
 
-    // 5. Login exitoso: limpiar intentos fallidos y generar JWT
-    await pool.execute(
-      "UPDATE USUARIO SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id_usuario = ?",
-      [usuario.id_usuario],
+    const token = jwt.sign(
+      {
+        id_usuario: usuario.id_usuario,
+        nombre: usuario.nombre,
+        correo: usuario.correo,
+        rol: usuario.rol,
+      },
+      getJwtSecret(),
+      { expiresIn: "8h" },
     );
 
-    const payload = {
-      id_usuario: usuario.id_usuario,
-      nombre: usuario.nombre,
-      id_rol: usuario.id_rol,
-      rol: usuario.rol_nombre,
-    };
-
-    const secret =
-      process.env.JWT_SECRET || "clave_super_secreta_uaa_laboratorio_2026";
-    const signOptions: jwt.SignOptions = {
-      expiresIn: (process.env.JWT_EXPIRES_IN || "2h") as NonNullable<
-        jwt.SignOptions["expiresIn"]
-      >,
-    };
-
-    const token = jwt.sign(payload, secret, signOptions);
-
     res.json({
-      mensaje: "Inicio de sesion exitoso",
+      mensaje: "Inicio de sesion exitoso.",
       token,
-      usuario: payload,
+      usuario: {
+        id_usuario: usuario.id_usuario,
+        nombre: usuario.nombre,
+        correo: usuario.correo,
+        rol: usuario.rol,
+      },
     });
   } catch (error) {
     console.error("Error en login:", error);
-    res.status(500).json({ mensaje: "Error interno del servidor." });
+    res.status(500).json({ mensaje: "Error interno al iniciar sesion." });
   }
-};
-
-export const obtenerPerfil = (req: Request, res: Response): void => {
-  res.json({ usuario: req.user });
 };

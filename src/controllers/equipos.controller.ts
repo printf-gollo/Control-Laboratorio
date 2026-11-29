@@ -3,17 +3,12 @@ import { RowDataPacket, ResultSetHeader } from "mysql2";
 import { validationResult } from "express-validator";
 import { pool } from "../db";
 
-const ESTADOS_VALIDOS = [
-  "Disponible",
-  "Prestado",
-  "En mantenimiento",
-  "Baja",
-] as const;
-
 interface EquipoRow extends RowDataPacket {
   id_equipo: number;
   nombre: string;
   numero_serie: string | null;
+  cantidad_total: number;
+  cantidad_disponible: number;
   estado: string;
   id_categoria: number;
   categoria_nombre: string;
@@ -22,52 +17,36 @@ interface EquipoRow extends RowDataPacket {
   laboratorio_ubicacion: string | null;
 }
 
-// GET /api/equipos/categorias - Obtener categorias para filtros y formularios
-export const listarCategorias = async (
-  _req: Request,
-  res: Response,
-): Promise<void> => {
-  try {
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      "SELECT id_categoria, nombre, descripcion FROM CATEGORIA ORDER BY nombre ASC",
-    );
-    res.json(rows);
-  } catch (error) {
-    console.error("Error al listar categorias:", error);
-    res.status(500).json({ mensaje: "Error interno al obtener categorias." });
-  }
-};
-
-// GET /api/equipos/laboratorios - Obtener laboratorios para filtros y formularios
-export const listarLaboratorios = async (
-  _req: Request,
-  res: Response,
-): Promise<void> => {
-  try {
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      "SELECT id_laboratorio, nombre, ubicacion FROM LABORATORIO ORDER BY nombre ASC",
-    );
-    res.json(rows);
-  } catch (error) {
-    console.error("Error al listar laboratorios:", error);
-    res.status(500).json({ mensaje: "Error interno al obtener laboratorios." });
-  }
-};
-
-// GET /api/equipos - Consultar catalogo y disponibilidad con filtros (RF04 / CU04 / HU03)
+// GET /api/equipos - Consultar catálogo e inventario con filtros o búsqueda exacta
 export const listarEquipos = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const { nombre, id_categoria, id_laboratorio, estado } = req.query;
+  const { nombre, id_categoria, id_laboratorio, estado, id_equipo, exacto } =
+    req.query;
 
   const condiciones: string[] = [];
   const parametros: (string | number)[] = [];
 
+  if (typeof id_equipo === "string" && id_equipo.trim() !== "") {
+    const eqId = Number(id_equipo);
+    if (!Number.isInteger(eqId) || eqId <= 0) {
+      res.status(400).json({ mensaje: "El ID del equipo debe ser numérico." });
+      return;
+    }
+    condiciones.push("e.id_equipo = ?");
+    parametros.push(eqId);
+  }
+
   if (typeof nombre === "string" && nombre.trim() !== "") {
-    condiciones.push("(e.nombre LIKE ? OR e.numero_serie LIKE ?)");
-    const termino = `%${nombre.trim()}%`;
-    parametros.push(termino, termino);
+    if (exacto === "true") {
+      condiciones.push("LOWER(e.nombre) = LOWER(?)");
+      parametros.push(nombre.trim());
+    } else {
+      condiciones.push("(e.nombre LIKE ? OR e.numero_serie LIKE ?)");
+      const termino = `%${nombre.trim()}%`;
+      parametros.push(termino, termino);
+    }
   }
 
   if (typeof id_categoria === "string" && id_categoria.trim() !== "") {
@@ -75,7 +54,7 @@ export const listarEquipos = async (
     if (!Number.isInteger(catId)) {
       res
         .status(400)
-        .json({ mensaje: "El parametro id_categoria debe ser numerico." });
+        .json({ mensaje: "El parámetro id_categoria debe ser numérico." });
       return;
     }
     condiciones.push("e.id_categoria = ?");
@@ -87,7 +66,7 @@ export const listarEquipos = async (
     if (!Number.isInteger(labId)) {
       res
         .status(400)
-        .json({ mensaje: "El parametro id_laboratorio debe ser numerico." });
+        .json({ mensaje: "El parámetro id_laboratorio debe ser numérico." });
       return;
     }
     condiciones.push("e.id_laboratorio = ?");
@@ -95,8 +74,12 @@ export const listarEquipos = async (
   }
 
   if (typeof estado === "string" && estado.trim() !== "") {
-    condiciones.push("e.estado = ?");
-    parametros.push(estado.trim());
+    if (estado.trim() === "Disponible") {
+      condiciones.push("e.estado = 'Disponible' AND e.cantidad_disponible > 0");
+    } else {
+      condiciones.push("e.estado = ?");
+      parametros.push(estado.trim());
+    }
   }
 
   const whereClause =
@@ -104,7 +87,7 @@ export const listarEquipos = async (
 
   try {
     const [rows] = await pool.execute<EquipoRow[]>(
-      `SELECT e.id_equipo, e.nombre, e.numero_serie, e.estado,
+      `SELECT e.id_equipo, e.nombre, e.numero_serie, e.cantidad_total, e.cantidad_disponible, e.estado,
               e.id_categoria, c.nombre AS categoria_nombre,
               e.id_laboratorio, l.nombre AS laboratorio_nombre, l.ubicacion AS laboratorio_ubicacion
        FROM EQUIPO e
@@ -120,24 +103,24 @@ export const listarEquipos = async (
     console.error("Error al listar equipos:", error);
     res
       .status(500)
-      .json({ mensaje: "Error interno al consultar el catalogo de equipos." });
+      .json({ mensaje: "Error interno al consultar el catálogo de equipos." });
   }
 };
 
-// GET /api/equipos/:id - Obtener detalle de un equipo
-export const obtenerEquipo = async (
+// GET /api/equipos/:id - Detalle de un equipo
+export const obtenerEquipoPorId = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id)) {
-    res.status(400).json({ mensaje: "ID de equipo invalido." });
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ mensaje: "ID de equipo inválido." });
     return;
   }
 
   try {
     const [rows] = await pool.execute<EquipoRow[]>(
-      `SELECT e.id_equipo, e.nombre, e.numero_serie, e.estado,
+      `SELECT e.id_equipo, e.nombre, e.numero_serie, e.cantidad_total, e.cantidad_disponible, e.estado,
               e.id_categoria, c.nombre AS categoria_nombre,
               e.id_laboratorio, l.nombre AS laboratorio_nombre, l.ubicacion AS laboratorio_ubicacion
        FROM EQUIPO e
@@ -147,84 +130,81 @@ export const obtenerEquipo = async (
       [id],
     );
 
-    const equipo = rows[0];
-    if (!equipo) {
+    if (rows.length === 0) {
       res.status(404).json({ mensaje: "Equipo no encontrado." });
       return;
     }
 
-    res.json(equipo);
+    res.json(rows[0]);
   } catch (error) {
     console.error("Error al obtener equipo:", error);
-    res.status(500).json({ mensaje: "Error interno al obtener el equipo." });
+    res.status(500).json({ mensaje: "Error interno al consultar el equipo." });
   }
 };
 
-// POST /api/equipos - Registrar nuevo equipo (RF03 / CU03 / HU02)
+// POST /api/equipos - Registrar nuevo equipo con cantidad de unidades
 export const crearEquipo = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const errores = validationResult(req);
   if (!errores.isEmpty()) {
-    res.status(400).json({
-      mensaje: "Datos del equipo invalidos.",
-      errores: errores.array(),
-    });
+    res
+      .status(400)
+      .json({
+        mensaje: "Datos de equipo inválidos.",
+        errores: errores.array(),
+      });
     return;
   }
 
-  const { nombre, numero_serie, id_categoria, id_laboratorio } = req.body;
+  const { nombre, numero_serie, cantidad_total, id_categoria, id_laboratorio } =
+    req.body;
   const serieLimpia =
-    typeof numero_serie === "string" && numero_serie.trim() !== ""
-      ? numero_serie.trim()
+    numero_serie && String(numero_serie).trim() !== ""
+      ? String(numero_serie).trim()
       : null;
+  const totalUnidades =
+    cantidad_total !== undefined ? Number(cantidad_total) : 1;
+
+  if (!Number.isInteger(totalUnidades) || totalUnidades < 1) {
+    res
+      .status(400)
+      .json({ mensaje: "La cantidad total de unidades debe ser al menos 1." });
+    return;
+  }
 
   try {
-    // 1. Verificar unicidad de numero_serie si se proporcion0 (HU02)
     if (serieLimpia) {
-      const [duplicados] = await pool.execute<RowDataPacket[]>(
+      const [existeSerie] = await pool.execute<RowDataPacket[]>(
         "SELECT id_equipo FROM EQUIPO WHERE numero_serie = ?",
         [serieLimpia],
       );
-      if (duplicados.length > 0) {
-        res.status(409).json({
-          mensaje: "Ya existe un equipo registrado con ese numero de serie.",
-        });
+      if (existeSerie.length > 0) {
+        res
+          .status(409)
+          .json({
+            mensaje: "Ya existe un equipo registrado con ese número de serie.",
+          });
         return;
       }
     }
 
-    // 2. Validar existencia de categoria y laboratorio
-    const [cats] = await pool.execute<RowDataPacket[]>(
-      "SELECT id_categoria FROM CATEGORIA WHERE id_categoria = ?",
-      [id_categoria],
-    );
-    if (cats.length === 0) {
-      res.status(400).json({ mensaje: "La categoria seleccionada no existe." });
-      return;
-    }
-
-    const [labs] = await pool.execute<RowDataPacket[]>(
-      "SELECT id_laboratorio FROM LABORATORIO WHERE id_laboratorio = ?",
-      [id_laboratorio],
-    );
-    if (labs.length === 0) {
-      res
-        .status(400)
-        .json({ mensaje: "El laboratorio seleccionado no existe." });
-      return;
-    }
-
-    // 3. Insertar equipo con estado 'Disponible' (HU02)
     const [result] = await pool.execute<ResultSetHeader>(
-      `INSERT INTO EQUIPO (nombre, numero_serie, estado, id_categoria, id_laboratorio)
-       VALUES (?, ?, 'Disponible', ?, ?)`,
-      [nombre.trim(), serieLimpia, id_categoria, id_laboratorio],
+      `INSERT INTO EQUIPO (nombre, numero_serie, cantidad_total, cantidad_disponible, estado, id_categoria, id_laboratorio)
+       VALUES (?, ?, ?, ?, 'Disponible', ?, ?)`,
+      [
+        nombre.trim(),
+        serieLimpia,
+        totalUnidades,
+        totalUnidades,
+        id_categoria,
+        id_laboratorio,
+      ],
     );
 
     res.status(201).json({
-      mensaje: "Equipo registrado correctamente como Disponible.",
+      mensaje: "Equipo registrado correctamente.",
       id_equipo: result.insertId,
     });
   } catch (error) {
@@ -233,7 +213,7 @@ export const crearEquipo = async (
   }
 };
 
-// PUT /api/equipos/:id - Actualizar informaci0n de un equipo (RF03 / CU03)
+// PUT /api/equipos/:id - Actualizar equipo y sus unidades
 export const actualizarEquipo = async (
   req: Request,
   res: Response,
@@ -242,62 +222,105 @@ export const actualizarEquipo = async (
   if (!errores.isEmpty()) {
     res
       .status(400)
-      .json({ mensaje: "Datos invalidos.", errores: errores.array() });
+      .json({
+        mensaje: "Datos de actualización inválidos.",
+        errores: errores.array(),
+      });
     return;
   }
 
   const id = Number(req.params.id);
-  if (!Number.isInteger(id)) {
-    res.status(400).json({ mensaje: "ID de equipo invalido." });
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ mensaje: "ID de equipo inválido." });
     return;
   }
 
-  const { nombre, numero_serie, estado, id_categoria, id_laboratorio } =
-    req.body;
+  const {
+    nombre,
+    numero_serie,
+    cantidad_total,
+    cantidad_disponible,
+    estado,
+    id_categoria,
+    id_laboratorio,
+  } = req.body;
   const serieLimpia =
-    typeof numero_serie === "string" && numero_serie.trim() !== ""
-      ? numero_serie.trim()
+    numero_serie && String(numero_serie).trim() !== ""
+      ? String(numero_serie).trim()
       : null;
 
-  if (estado && !ESTADOS_VALIDOS.includes(estado)) {
-    res.status(400).json({
-      mensaje: `Estado invalido. Valores permitidos: ${ESTADOS_VALIDOS.join(", ")}.`,
-    });
-    return;
-  }
-
   try {
+    const [actualRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT cantidad_total, cantidad_disponible, estado FROM EQUIPO WHERE id_equipo = ?",
+      [id],
+    );
+    const actual = actualRows[0];
+    if (!actual) {
+      res.status(404).json({ mensaje: "Equipo no encontrado." });
+      return;
+    }
+
     if (serieLimpia) {
-      const [duplicados] = await pool.execute<RowDataPacket[]>(
+      const [existeSerie] = await pool.execute<RowDataPacket[]>(
         "SELECT id_equipo FROM EQUIPO WHERE numero_serie = ? AND id_equipo != ?",
         [serieLimpia, id],
       );
-      if (duplicados.length > 0) {
-        res.status(409).json({
-          mensaje: "Otro equipo ya tiene registrado ese numero de serie.",
-        });
+      if (existeSerie.length > 0) {
+        res
+          .status(409)
+          .json({ mensaje: "Ese número de serie ya pertenece a otro equipo." });
         return;
       }
     }
 
-    const [result] = await pool.execute<ResultSetHeader>(
+    const nuevoTotal =
+      cantidad_total !== undefined
+        ? Number(cantidad_total)
+        : Number(actual.cantidad_total);
+    if (!Number.isInteger(nuevoTotal) || nuevoTotal < 1) {
+      res
+        .status(400)
+        .json({
+          mensaje: "La cantidad total debe ser un entero mayor o igual a 1.",
+        });
+      return;
+    }
+
+    const diferenciaTotal = nuevoTotal - Number(actual.cantidad_total);
+    let nuevaDisponible =
+      cantidad_disponible !== undefined
+        ? Number(cantidad_disponible)
+        : Math.max(0, Number(actual.cantidad_disponible) + diferenciaTotal);
+
+    if (nuevaDisponible > nuevoTotal) {
+      nuevaDisponible = nuevoTotal;
+    }
+
+    let nuevoEstado = estado || actual.estado;
+    if (nuevoEstado === "Baja") {
+      nuevaDisponible = 0;
+    } else if (nuevaDisponible > 0 && nuevoEstado !== "En mantenimiento") {
+      nuevoEstado = "Disponible";
+    } else if (nuevaDisponible === 0 && nuevoEstado === "Disponible") {
+      nuevoEstado = "Prestado";
+    }
+
+    await pool.execute(
       `UPDATE EQUIPO
-       SET nombre = ?, numero_serie = ?, estado = COALESCE(?, estado), id_categoria = ?, id_laboratorio = ?
+       SET nombre = ?, numero_serie = ?, cantidad_total = ?, cantidad_disponible = ?,
+           estado = ?, id_categoria = ?, id_laboratorio = ?
        WHERE id_equipo = ?`,
       [
         nombre.trim(),
         serieLimpia,
-        estado || null,
+        nuevoTotal,
+        nuevaDisponible,
+        nuevoEstado,
         id_categoria,
         id_laboratorio,
         id,
       ],
     );
-
-    if (result.affectedRows === 0) {
-      res.status(404).json({ mensaje: "Equipo no encontrado." });
-      return;
-    }
 
     res.json({ mensaje: "Equipo actualizado correctamente." });
   } catch (error) {
@@ -306,47 +329,81 @@ export const actualizarEquipo = async (
   }
 };
 
-// PATCH /api/equipos/:id/baja - Baja l0gica del equipo (Integridad referencial / CU03)
+// PATCH /api/equipos/:id/baja - Baja lógica del equipo
 export const darDeBajaEquipo = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id)) {
-    res.status(400).json({ mensaje: "ID de equipo invalido." });
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ mensaje: "ID de equipo inválido." });
     return;
   }
 
   try {
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      "SELECT id_equipo, estado FROM EQUIPO WHERE id_equipo = ?",
+    const [activos] = await pool.execute<RowDataPacket[]>(
+      `SELECT dp.id_detalle
+       FROM DETALLE_PRESTAMO dp
+       INNER JOIN PRESTAMO p ON dp.id_prestamo = p.id_prestamo
+       WHERE dp.id_equipo = ? AND dp.fecha_devolucion IS NULL AND p.estado IN ('Aprobado', 'Activo', 'Vencido')`,
       [id],
     );
 
-    const equipo = rows[0];
-    if (!equipo) {
-      res.status(404).json({ mensaje: "Equipo no encontrado." });
-      return;
-    }
-
-    if (equipo.estado === "Prestado") {
+    if (activos.length > 0) {
       res.status(400).json({
         mensaje:
-          "No se puede dar de baja un equipo que se encuentra actualmente prestado.",
+          "No se puede dar de baja un equipo que tiene unidades prestadas o aprobadas actualmente.",
       });
       return;
     }
 
-    await pool.execute(
-      "UPDATE EQUIPO SET estado = 'Baja' WHERE id_equipo = ?",
+    const [result] = await pool.execute<ResultSetHeader>(
+      "UPDATE EQUIPO SET estado = 'Baja', cantidad_disponible = 0 WHERE id_equipo = ?",
       [id],
     );
+
+    if (result.affectedRows === 0) {
+      res.status(404).json({ mensaje: "Equipo no encontrado." });
+      return;
+    }
 
     res.json({ mensaje: "Equipo dado de baja correctamente." });
   } catch (error) {
     console.error("Error al dar de baja equipo:", error);
     res
       .status(500)
-      .json({ mensaje: "Error interno al procesar la baja del equipo." });
+      .json({ mensaje: "Error interno al dar de baja el equipo." });
+  }
+};
+
+// GET /api/equipos/categorias
+export const listarCategorias = async (
+  _req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      "SELECT id_categoria, nombre, descripcion FROM CATEGORIA ORDER BY nombre",
+    );
+    res.json(rows);
+  } catch (error) {
+    console.error("Error al listar categorías:", error);
+    res.status(500).json({ mensaje: "Error interno al obtener categorías." });
+  }
+};
+
+// GET /api/equipos/laboratorios
+export const listarLaboratorios = async (
+  _req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      "SELECT id_laboratorio, nombre, ubicacion FROM LABORATORIO ORDER BY nombre",
+    );
+    res.json(rows);
+  } catch (error) {
+    console.error("Error al listar laboratorios:", error);
+    res.status(500).json({ mensaje: "Error interno al obtener laboratorios." });
   }
 };

@@ -70,7 +70,7 @@ export async function apiFetch(endpoint, options = {}) {
 
   if (response.status === 401 && endpoint !== "/auth/login") {
     cerrarSesion();
-    throw new Error("Sesión expirada.");
+    throw new Error("Sesion expirada.");
   }
 
   if (!response.ok) {

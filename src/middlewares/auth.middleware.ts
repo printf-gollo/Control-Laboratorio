@@ -1,57 +1,70 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 
-export interface AuthPayload {
+export type RolUsuario = "Alumno" | "Encargado" | "Administrador";
+
+export interface UsuarioTokenPayload {
   id_usuario: number;
   nombre: string;
-  id_rol: number;
-  rol: "Administrador" | "Encargado" | "Solicitante";
+  correo: string;
+  rol: RolUsuario;
 }
 
-// Extendemos el tipo Request de Express para adjuntar los datos del usuario autenticado
 declare global {
   namespace Express {
     interface Request {
-      user?: AuthPayload;
+      user?: UsuarioTokenPayload;
     }
   }
 }
 
-// 1. Verifica que la peticion traiga un JWT valido en el header Authorization
+const getJwtSecret = (): string => {
+  return process.env.JWT_SECRET || "clave_secreta_desarrollo_uaa";
+};
+
 export const verificarToken = (
   req: Request,
   res: Response,
   next: NextFunction,
 ): void => {
   const authHeader = req.headers.authorization;
-  const token = authHeader && authHeader.split(" ")[1]; // Formato: "Bearer <token>"
 
-  if (!token) {
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
     res
       .status(401)
-      .json({ mensaje: "Acceso denegado. Inicia sesion para continuar." });
+      .json({ mensaje: "Token de autenticacion no proporcionado." });
+    return;
+  }
+
+  const token = authHeader.split(" ")[1];
+  if (!token) {
+    res.status(401).json({ mensaje: "Token invalido." });
     return;
   }
 
   try {
-    const secret = process.env.JWT_SECRET as string;
-    const decoded = jwt.verify(token, secret) as AuthPayload;
+    const decoded = jwt.verify(token, getJwtSecret()) as UsuarioTokenPayload;
     req.user = decoded;
     next();
   } catch {
-    res.status(403).json({ mensaje: "Tu sesion ha expirado o es invalida." });
+    res.status(401).json({ mensaje: "Token invalido o expirado." });
   }
 };
 
-// 2. Verifica que el rol del usuario este dentro de los permitidos para esa ruta
-export const permitirRoles = (...rolesPermitidos: AuthPayload["rol"][]) => {
+export const permitirRoles = (...rolesPermitidos: RolUsuario[]) => {
   return (req: Request, res: Response, next: NextFunction): void => {
-    if (!req.user || !rolesPermitidos.includes(req.user.rol)) {
+    if (!req.user) {
+      res.status(401).json({ mensaje: "Usuario no autenticado." });
+      return;
+    }
+
+    if (!rolesPermitidos.includes(req.user.rol)) {
       res
         .status(403)
         .json({ mensaje: "No tienes permisos para realizar esta accion." });
       return;
     }
+
     next();
   };
 };

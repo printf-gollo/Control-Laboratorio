@@ -1,30 +1,29 @@
 import { Request, Response } from "express";
-import bcrypt from "bcrypt";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
 import { validationResult } from "express-validator";
+import bcrypt from "bcryptjs";
 import { pool } from "../db";
 
-// GET /api/usuarios - Listar todos los usuarios (sin exponer password_hash)
+// GET /api/usuarios - Listar todos los usuarios
 export const listarUsuarios = async (
   _req: Request,
   res: Response,
 ): Promise<void> => {
   try {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT u.id_usuario, u.nombre, u.correo, u.matricula, u.id_rol, 
-              r.nombre AS rol, u.estado, u.fecha_registro
+      `SELECT u.id_usuario, u.nombre, u.correo, u.activo, u.id_rol, r.nombre AS rol
        FROM USUARIO u
        INNER JOIN ROL r ON u.id_rol = r.id_rol
-       ORDER BY u.id_usuario DESC`,
+       ORDER BY u.id_usuario ASC`,
     );
     res.json(rows);
   } catch (error) {
     console.error("Error al listar usuarios:", error);
-    res.status(500).json({ mensaje: "Error interno al obtener usuarios." });
+    res.status(500).json({ mensaje: "Error interno al consultar usuarios." });
   }
 };
 
-// POST /api/usuarios - Crear nuevo usuario (HU09)
+// POST /api/usuarios - Crear usuario (Alumno, Encargado o Administrador) con ID unico de 6 digitos
 export const crearUsuario = async (
   req: Request,
   res: Response,
@@ -33,126 +32,116 @@ export const crearUsuario = async (
   if (!errores.isEmpty()) {
     res
       .status(400)
-      .json({ mensaje: "Datos invalidos.", errores: errores.array() });
+      .json({
+        mensaje: "Datos de usuario invalidos.",
+        errores: errores.array(),
+      });
     return;
   }
 
-  const { nombre, correo, matricula, password, id_rol } = req.body;
+  const { id_usuario, nombre, correo, password, rol } = req.body as {
+    id_usuario: string | number;
+    nombre: string;
+    correo: string;
+    password: string;
+    rol: string;
+  };
+
+  const idTexto = String(id_usuario).trim();
+  if (!/^[1-9]\d{5}$/.test(idTexto)) {
+    res.status(400).json({
+      mensaje:
+        "El ID universitario debe contener exactamente 6 digitos numericos (sin iniciar en 0).",
+    });
+    return;
+  }
+
+  const idNumerico = Number(idTexto);
 
   try {
-    // Verificar si el correo ya existe
-    const [existentes] = await pool.execute<RowDataPacket[]>(
-      "SELECT id_usuario FROM USUARIO WHERE correo = ?",
-      [correo],
+    const [existeId] = await pool.execute<RowDataPacket[]>(
+      "SELECT id_usuario FROM USUARIO WHERE id_usuario = ?",
+      [idNumerico],
     );
-
-    if (existentes.length > 0) {
+    if (existeId.length > 0) {
       res
         .status(409)
-        .json({ mensaje: "El correo electronico ya esta registrado." });
+        .json({
+          mensaje: "Ya existe un usuario registrado con ese ID de 6 digitos.",
+        });
       return;
     }
 
-    // Cifrar contraseña con 10 rondas de salt
-    const passwordHash = await bcrypt.hash(password, 10);
+    const [existeCorreo] = await pool.execute<RowDataPacket[]>(
+      "SELECT id_usuario FROM USUARIO WHERE correo = ?",
+      [correo.trim()],
+    );
+    if (existeCorreo.length > 0) {
+      res
+        .status(409)
+        .json({ mensaje: "Ese correo ya esta registrado en el sistema." });
+      return;
+    }
 
-    const [result] = await pool.execute<ResultSetHeader>(
-      `INSERT INTO USUARIO (nombre, correo, matricula, password_hash, id_rol, estado, fecha_registro)
-       VALUES (?, ?, ?, ?, ?, 'Activo', CURDATE())`,
-      [nombre, correo, matricula || null, passwordHash, id_rol],
+    const [rolRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT id_rol FROM ROL WHERE nombre = ? LIMIT 1",
+      [rol],
+    );
+    const rolRow = rolRows[0];
+    if (!rolRow) {
+      res.status(400).json({ mensaje: "El rol seleccionado no es valido." });
+      return;
+    }
+
+    const hash = await bcrypt.hash(password, 10);
+    await pool.execute<ResultSetHeader>(
+      `INSERT INTO USUARIO (id_usuario, nombre, correo, password_hash, id_rol, activo)
+       VALUES (?, ?, ?, ?, ?, 1)`,
+      [idNumerico, nombre.trim(), correo.trim(), hash, rolRow.id_rol],
     );
 
     res.status(201).json({
       mensaje: "Usuario registrado correctamente.",
-      id_usuario: result.insertId,
+      id_usuario: idNumerico,
     });
   } catch (error) {
     console.error("Error al crear usuario:", error);
-    res.status(500).json({ mensaje: "Error interno al registrar usuario." });
+    res.status(500).json({ mensaje: "Error interno al registrar el usuario." });
   }
 };
 
-// PUT /api/usuarios/:id - Editar usuario existente (HU09)
-export const actualizarUsuario = async (
+// PATCH /api/usuarios/:id/rol - Cambiar rol de usuario
+export const cambiarRolUsuario = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const errores = validationResult(req);
-  if (!errores.isEmpty()) {
-    res
-      .status(400)
-      .json({ mensaje: "Datos invalidos.", errores: errores.array() });
+  const id = Number(req.params.id);
+  const { rol } = req.body as { rol?: string };
+
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ mensaje: "ID de usuario invalido." });
     return;
   }
 
-  const { id } = req.params;
-  const { nombre, correo, matricula, id_rol, password } = req.body;
+  if (!rol || !["Alumno", "Encargado", "Administrador"].includes(rol)) {
+    res.status(400).json({ mensaje: "Rol invalido." });
+    return;
+  }
 
   try {
-    // Verificar que no exista otro usuario con ese correo
-    const [duplicados] = await pool.execute<RowDataPacket[]>(
-      "SELECT id_usuario FROM USUARIO WHERE correo = ? AND id_usuario != ?",
-      [correo, id],
+    const [rolRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT id_rol FROM ROL WHERE nombre = ? LIMIT 1",
+      [rol],
     );
-
-    if (duplicados.length > 0) {
-      res
-        .status(409)
-        .json({ mensaje: "Otro usuario ya utiliza ese correo electronico." });
+    const rolRow = rolRows[0];
+    if (!rolRow) {
+      res.status(400).json({ mensaje: "Rol no encontrado." });
       return;
     }
 
-    if (password && password.trim() !== "") {
-      const passwordHash = await bcrypt.hash(password, 10);
-      await pool.execute(
-        `UPDATE USUARIO 
-         SET nombre = ?, correo = ?, matricula = ?, id_rol = ?, password_hash = ?
-         WHERE id_usuario = ?`,
-        [nombre, correo, matricula || null, id_rol, passwordHash, id],
-      );
-    } else {
-      await pool.execute(
-        `UPDATE USUARIO 
-         SET nombre = ?, correo = ?, matricula = ?, id_rol = ?
-         WHERE id_usuario = ?`,
-        [nombre, correo, matricula || null, id_rol, id],
-      );
-    }
-
-    res.json({ mensaje: "Usuario actualizado correctamente." });
-  } catch (error) {
-    console.error("Error al actualizar usuario:", error);
-    res.status(500).json({ mensaje: "Error interno al actualizar usuario." });
-  }
-};
-
-// PATCH /api/usuarios/:id/estado - Baja logica / Reactivacion (HU09)
-export const cambiarEstadoUsuario = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
-  const { id } = req.params;
-  const { estado } = req.body; // 'Activo' o 'Inactivo'
-
-  if (estado !== "Activo" && estado !== "Inactivo") {
-    res
-      .status(400)
-      .json({ mensaje: "El estado debe ser 'Activo' o 'Inactivo'." });
-    return;
-  }
-
-  // Evitar que el administrador se desactive a si mismo
-  if (req.user && req.user.id_usuario === Number(id) && estado === "Inactivo") {
-    res
-      .status(400)
-      .json({ mensaje: "No puedes desactivar tu propia cuenta en sesion." });
-    return;
-  }
-
-  try {
     const [result] = await pool.execute<ResultSetHeader>(
-      "UPDATE USUARIO SET estado = ? WHERE id_usuario = ?",
-      [estado, id],
+      "UPDATE USUARIO SET id_rol = ? WHERE id_usuario = ?",
+      [rolRow.id_rol, id],
     );
 
     if (result.affectedRows === 0) {
@@ -160,7 +149,40 @@ export const cambiarEstadoUsuario = async (
       return;
     }
 
-    res.json({ mensaje: `Usuario marcado como ${estado}.` });
+    res.json({ mensaje: "Rol actualizado correctamente." });
+  } catch (error) {
+    console.error("Error al cambiar rol:", error);
+    res.status(500).json({ mensaje: "Error interno al cambiar el rol." });
+  }
+};
+
+// PATCH /api/usuarios/:id/estado - Activar o desactivar cuenta
+export const cambiarEstadoUsuario = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const id = Number(req.params.id);
+  const { activo } = req.body as { activo?: boolean };
+
+  if (!Number.isInteger(id) || id <= 0 || typeof activo !== "boolean") {
+    res.status(400).json({ mensaje: "Parametros invalidos." });
+    return;
+  }
+
+  try {
+    const [result] = await pool.execute<ResultSetHeader>(
+      "UPDATE USUARIO SET activo = ? WHERE id_usuario = ?",
+      [activo ? 1 : 0, id],
+    );
+
+    if (result.affectedRows === 0) {
+      res.status(404).json({ mensaje: "Usuario no encontrado." });
+      return;
+    }
+
+    res.json({
+      mensaje: activo ? "Usuario activado." : "Usuario desactivado.",
+    });
   } catch (error) {
     console.error("Error al cambiar estado de usuario:", error);
     res
