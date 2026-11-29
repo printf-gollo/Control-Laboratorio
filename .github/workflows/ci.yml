@@ -1,0 +1,61 @@
+name: CI - Build y Pruebas con Cobertura
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+      - develop
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: prestamos_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -u root -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Cargar esquema de base de datos en MySQL
+        run: mysql -h 127.0.0.1 -P 3306 -u root -proot prestamos_db < database/schema.sql
+
+      - name: Ejecutar pruebas automatizadas y validar cobertura >= 90%
+        env:
+          PORT: 3000
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: root
+          DB_NAME: prestamos_db
+          JWT_SECRET: ci_secret_key_control_laboratorio_2026
+          JWT_EXPIRES_IN: 2h
+        run: npm run test:coverage
+
+      - name: Compilar TypeScript
+        run: npm run build
