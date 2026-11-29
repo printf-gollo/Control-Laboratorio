@@ -97,7 +97,25 @@
         </div>
 
         <div class="card">
-          <h3>Usuarios Registrados</h3>
+          <div
+            style="
+              display: flex;
+              flex-wrap: wrap;
+              justify-content: space-between;
+              align-items: center;
+              gap: 0.75rem;
+              margin-bottom: 1rem;
+            "
+          >
+            <h3 style="margin-bottom: 0">Usuarios Registrados</h3>
+            <div style="width: 100%; max-width: 300px">
+              <input
+                type="text"
+                id="buscar-usuario"
+                placeholder="Buscar por ID o nombre..."
+              />
+            </div>
+          </div>
           <div class="table-responsive">
             <table>
               <thead>
