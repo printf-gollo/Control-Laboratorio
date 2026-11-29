@@ -1,67 +1,68 @@
 import { Router } from "express";
 import { body } from "express-validator";
 import {
-  listarCategorias,
-  listarLaboratorios,
   listarEquipos,
-  obtenerEquipo,
+  obtenerEquipoPorId,
   crearEquipo,
   actualizarEquipo,
   darDeBajaEquipo,
+  listarCategorias,
+  listarLaboratorios,
 } from "../controllers/equipos.controller";
 import { verificarToken, permitirRoles } from "../middlewares/auth.middleware";
 
 const router = Router();
 
-// Todas las consultas requieren sesion iniciada
 router.use(verificarToken);
 
-// Catalogos auxiliares y consulta general (CU04 - Todos los roles)
 router.get("/categorias", listarCategorias);
 router.get("/laboratorios", listarLaboratorios);
 router.get("/", listarEquipos);
-router.get("/:id", obtenerEquipo);
+router.get("/:id", obtenerEquipoPorId);
 
-// Operaciones de gestion de inventario (CU03 - Solo Administrador y Encargado)
 router.post(
   "/",
-  permitirRoles("Administrador", "Encargado"),
+  permitirRoles("Encargado", "Administrador"),
   [
     body("nombre")
       .trim()
       .notEmpty()
       .withMessage("El nombre del equipo es obligatorio"),
-    body("id_categoria")
+    body("cantidad_total")
+      .optional()
       .isInt({ min: 1 })
-      .withMessage("Selecciona una categoria valida"),
+      .withMessage("La cantidad total debe ser al menos 1"),
+    body("id_categoria").isInt({ min: 1 }).withMessage("Categoría inválida"),
     body("id_laboratorio")
       .isInt({ min: 1 })
-      .withMessage("Selecciona un laboratorio valido"),
+      .withMessage("Laboratorio inválido"),
   ],
   crearEquipo,
 );
 
 router.put(
   "/:id",
-  permitirRoles("Administrador", "Encargado"),
+  permitirRoles("Encargado", "Administrador"),
   [
     body("nombre")
       .trim()
       .notEmpty()
       .withMessage("El nombre del equipo es obligatorio"),
-    body("id_categoria")
+    body("cantidad_total")
+      .optional()
       .isInt({ min: 1 })
-      .withMessage("Selecciona una categoria valida"),
+      .withMessage("La cantidad total debe ser al menos 1"),
+    body("id_categoria").isInt({ min: 1 }).withMessage("Categoría inválida"),
     body("id_laboratorio")
       .isInt({ min: 1 })
-      .withMessage("Selecciona un laboratorio valido"),
+      .withMessage("Laboratorio inválido"),
   ],
   actualizarEquipo,
 );
 
 router.patch(
   "/:id/baja",
-  permitirRoles("Administrador", "Encargado"),
+  permitirRoles("Encargado", "Administrador"),
   darDeBajaEquipo,
 );
 

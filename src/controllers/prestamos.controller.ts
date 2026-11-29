@@ -11,8 +11,7 @@ interface PrestamoRow extends RowDataPacket {
   estado: string;
   observaciones: string | null;
   id_usuario: number;
-  solicitante_nombre: string;
-  solicitante_matricula: string | null;
+  alumno_nombre: string;
   id_encargado: number | null;
   encargado_nombre: string | null;
   dias_retraso: number;
@@ -22,6 +21,7 @@ interface DetalleRow extends RowDataPacket {
   id_detalle: number;
   id_prestamo: number;
   id_equipo: number;
+  cantidad: number;
   equipo_nombre: string;
   numero_serie: string | null;
   fecha_devolucion: Date | null;
@@ -29,7 +29,6 @@ interface DetalleRow extends RowDataPacket {
   condicion_devolucion: string | null;
 }
 
-// Funcion interna para marcar automaticamente prestamos vencidos (RF08 / HU07)
 const sincronizarPrestamosVencidos = async (): Promise<void> => {
   await pool.execute(
     `UPDATE PRESTAMO 
@@ -38,17 +37,19 @@ const sincronizarPrestamosVencidos = async (): Promise<void> => {
   );
 };
 
-// POST /api/prestamos - Solicitar prestamo (RF05 / CU05 / HU04)
+// POST /api/prestamos - Solicitar prestamo con soporte de multiples unidades por equipo
 export const solicitarPrestamo = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const errores = validationResult(req);
   if (!errores.isEmpty()) {
-    res.status(400).json({
-      mensaje: "Datos de solicitud invalidos.",
-      errores: errores.array(),
-    });
+    res
+      .status(400)
+      .json({
+        mensaje: "Datos de solicitud invalidos.",
+        errores: errores.array(),
+      });
     return;
   }
 
@@ -57,11 +58,11 @@ export const solicitarPrestamo = async (
     return;
   }
 
-  const idSolicitante = req.user.id_usuario;
+  const idAlumno = req.user.id_usuario;
   const { fecha_inicio, fecha_limite, equipos, observaciones } = req.body as {
     fecha_inicio: string;
     fecha_limite: string;
-    equipos: number[];
+    equipos: Array<number | { id_equipo: number; cantidad?: number }>;
     observaciones?: string;
   };
 
@@ -73,30 +74,51 @@ export const solicitarPrestamo = async (
     return;
   }
 
-  // Validar que fecha_limite sea posterior a fecha_inicio (HU04)
   if (limite <= inicio) {
-    res.status(400).json({
-      mensaje:
-        "La fecha de devolucion debe ser posterior a la fecha de inicio.",
-    });
+    res
+      .status(400)
+      .json({
+        mensaje:
+          "La fecha de devolucion debe ser posterior a la fecha de inicio.",
+      });
     return;
   }
 
-  // Validar duracion maxima permitida (15 dias) (HU04)
   const diffDias =
     (limite.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24);
   if (diffDias > 15) {
-    res.status(400).json({
-      mensaje: "El prestamo no puede exceder el maximo permitido de 15 dias.",
-    });
+    res
+      .status(400)
+      .json({
+        mensaje: "El prestamo no puede exceder el maximo permitido de 15 dias.",
+      });
     return;
   }
 
-  const idsEquiposUnicos = [...new Set(equipos.map(Number))];
-  if (
-    idsEquiposUnicos.length === 0 ||
-    idsEquiposUnicos.some((id) => !Number.isInteger(id) || id <= 0)
-  ) {
+  const mapaItems = new Map<number, number>();
+  for (const item of equipos) {
+    const idEq =
+      typeof item === "number" ? Number(item) : Number(item?.id_equipo);
+    const cant = typeof item === "number" ? 1 : Number(item?.cantidad ?? 1);
+
+    if (
+      !Number.isInteger(idEq) ||
+      idEq <= 0 ||
+      !Number.isInteger(cant) ||
+      cant < 1
+    ) {
+      res
+        .status(400)
+        .json({
+          mensaje:
+            "Cada equipo seleccionado debe tener un ID y cantidad validos (minimo 1).",
+        });
+      return;
+    }
+    mapaItems.set(idEq, (mapaItems.get(idEq) || 0) + cant);
+  }
+
+  if (mapaItems.size === 0) {
     res
       .status(400)
       .json({ mensaje: "Debes seleccionar al menos un equipo valido." });
@@ -108,10 +130,9 @@ export const solicitarPrestamo = async (
   try {
     await sincronizarPrestamosVencidos();
 
-    // 1. Verificar si el usuario tiene prestamos vencidos (HU04)
     const [vencidos] = await connection.execute<RowDataPacket[]>(
       "SELECT id_prestamo FROM PRESTAMO WHERE id_usuario = ? AND estado = 'Vencido'",
-      [idSolicitante],
+      [idAlumno],
     );
     if (vencidos.length > 0) {
       res.status(403).json({
@@ -123,10 +144,9 @@ export const solicitarPrestamo = async (
 
     await connection.beginTransaction();
 
-    // 2. Verificar disponibilidad y traslapes para cada equipo solicitado (HU03, HU04)
-    for (const idEquipo of idsEquiposUnicos) {
+    for (const [idEquipo, cantidadSolicitada] of mapaItems.entries()) {
       const [eqRows] = await connection.execute<RowDataPacket[]>(
-        "SELECT id_equipo, nombre, estado FROM EQUIPO WHERE id_equipo = ? FOR UPDATE",
+        "SELECT id_equipo, nombre, estado, cantidad_total, cantidad_disponible FROM EQUIPO WHERE id_equipo = ? FOR UPDATE",
         [idEquipo],
       );
 
@@ -139,49 +159,59 @@ export const solicitarPrestamo = async (
         return;
       }
 
-      if (equipo.estado !== "Disponible") {
+      if (equipo.estado === "Baja") {
         await connection.rollback();
-        res.status(400).json({
-          mensaje: `El equipo "${equipo.nombre}" no esta disponible (Estado actual: ${equipo.estado}).`,
-        });
+        res
+          .status(400)
+          .json({ mensaje: `El equipo "${equipo.nombre}" esta dado de baja.` });
         return;
       }
 
-      // Comprobar que no este reservado en el mismo rango de fechas (HU04)
-      const [traslapes] = await connection.execute<RowDataPacket[]>(
-        `SELECT p.id_prestamo
+      const [mantRows] = await connection.execute<RowDataPacket[]>(
+        "SELECT COALESCE(SUM(cantidad), 0) AS en_mant FROM MANTENIMIENTO WHERE id_equipo = ? AND fecha_fin IS NULL",
+        [idEquipo],
+      );
+      const enMantenimiento = Number(mantRows[0]?.en_mant || 0);
+
+      const [traslapeRows] = await connection.execute<RowDataPacket[]>(
+        `SELECT COALESCE(SUM(dp.cantidad), 0) AS reservadas
          FROM DETALLE_PRESTAMO dp
          INNER JOIN PRESTAMO p ON dp.id_prestamo = p.id_prestamo
          WHERE dp.id_equipo = ?
-           AND p.estado IN ('Solicitado', 'Aprobado', 'Activo')
+           AND dp.fecha_devolucion IS NULL
+           AND p.estado IN ('Solicitado', 'Aprobado', 'Activo', 'Vencido')
            AND COALESCE(p.fecha_inicio, p.fecha_prestamo) < ?
            AND p.fecha_limite > ?`,
         [idEquipo, limite, inicio],
       );
+      const reservadas = Number(traslapeRows[0]?.reservadas || 0);
 
-      if (traslapes.length > 0) {
+      const disponiblesEnRango = Math.max(
+        0,
+        Number(equipo.cantidad_total) - enMantenimiento - reservadas,
+      );
+
+      if (disponiblesEnRango < cantidadSolicitada) {
         await connection.rollback();
         res.status(409).json({
-          mensaje: `El equipo "${equipo.nombre}" ya cuenta con una reserva en ese rango de fechas.`,
+          mensaje: `Solo hay ${disponiblesEnRango} unidad(es) disponible(s) de "${equipo.nombre}" para las fechas seleccionadas (solicitaste ${cantidadSolicitada}).`,
         });
         return;
       }
     }
 
-    // 3. Insertar encabezado en PRESTAMO con estado 'Solicitado'
     const [prestamoResult] = await connection.execute<ResultSetHeader>(
       `INSERT INTO PRESTAMO (fecha_prestamo, fecha_inicio, fecha_limite, estado, observaciones, id_usuario)
        VALUES (NOW(), ?, ?, 'Solicitado', ?, ?)`,
-      [inicio, limite, observaciones?.trim() || null, idSolicitante],
+      [inicio, limite, observaciones?.trim() || null, idAlumno],
     );
 
     const idPrestamo = prestamoResult.insertId;
 
-    // 4. Insertar cada equipo en DETALLE_PRESTAMO (relacion N:M)
-    for (const idEquipo of idsEquiposUnicos) {
+    for (const [idEquipo, cantidadSolicitada] of mapaItems.entries()) {
       await connection.execute(
-        "INSERT INTO DETALLE_PRESTAMO (id_prestamo, id_equipo) VALUES (?, ?)",
-        [idPrestamo, idEquipo],
+        "INSERT INTO DETALLE_PRESTAMO (id_prestamo, id_equipo, cantidad) VALUES (?, ?, ?)",
+        [idPrestamo, idEquipo, cantidadSolicitada],
       );
     }
 
@@ -194,15 +224,17 @@ export const solicitarPrestamo = async (
   } catch (error) {
     await connection.rollback();
     console.error("Error al solicitar prestamo:", error);
-    res.status(500).json({
-      mensaje: "Error interno al registrar la solicitud de prestamo.",
-    });
+    res
+      .status(500)
+      .json({
+        mensaje: "Error interno al registrar la solicitud de prestamo.",
+      });
   } finally {
     connection.release();
   }
 };
 
-// GET /api/prestamos - Listar prestamos (CU06, CU10, HU07)
+// GET /api/prestamos - Listar prestamos
 export const listarPrestamos = async (
   req: Request,
   res: Response,
@@ -212,7 +244,8 @@ export const listarPrestamos = async (
     return;
   }
 
-  const { estado, id_equipo } = req.query;
+  const { estado, id_equipo, id_usuario, id_prestamo, fecha, mis_gestionados } =
+    req.query;
 
   try {
     await sincronizarPrestamosVencidos();
@@ -220,10 +253,49 @@ export const listarPrestamos = async (
     const condiciones: string[] = [];
     const parametros: (string | number)[] = [];
 
-    // Si es Solicitante, solo ve su propio historial (CU10)
-    if (req.user.rol === "Solicitante") {
+    if (req.user.rol === "Alumno") {
       condiciones.push("p.id_usuario = ?");
       parametros.push(req.user.id_usuario);
+    } else if (mis_gestionados === "true") {
+      condiciones.push("p.id_encargado = ?");
+      parametros.push(req.user.id_usuario);
+    } else if (typeof id_usuario === "string" && id_usuario.trim() !== "") {
+      if (!/^[1-9]\d{5}$/.test(id_usuario.trim())) {
+        res
+          .status(400)
+          .json({
+            mensaje:
+              "El ID del alumno debe contener exactamente 6 digitos numericos.",
+          });
+        return;
+      }
+      condiciones.push("p.id_usuario = ?");
+      parametros.push(Number(id_usuario.trim()));
+    }
+
+    if (typeof id_prestamo === "string" && id_prestamo.trim() !== "") {
+      const folioId = Number(id_prestamo);
+      if (!Number.isInteger(folioId) || folioId <= 0) {
+        res
+          .status(400)
+          .json({ mensaje: "El folio del prestamo debe ser numerico." });
+        return;
+      }
+      condiciones.push("p.id_prestamo = ?");
+      parametros.push(folioId);
+    }
+
+    if (typeof fecha === "string" && fecha.trim() !== "") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha.trim())) {
+        res
+          .status(400)
+          .json({ mensaje: "Formato de fecha invalido. Usa YYYY-MM-DD." });
+        return;
+      }
+      condiciones.push(
+        "(DATE(COALESCE(p.fecha_inicio, p.fecha_prestamo)) = ? OR DATE(p.fecha_prestamo) = ?)",
+      );
+      parametros.push(fecha.trim(), fecha.trim());
     }
 
     if (typeof estado === "string" && estado.trim() !== "") {
@@ -247,7 +319,7 @@ export const listarPrestamos = async (
     const [prestamos] = await pool.execute<PrestamoRow[]>(
       `SELECT p.id_prestamo, p.fecha_prestamo, p.fecha_inicio, p.fecha_limite,
               p.estado, p.observaciones, p.id_usuario,
-              u.nombre AS solicitante_nombre, u.matricula AS solicitante_matricula,
+              u.nombre AS alumno_nombre,
               p.id_encargado, enc.nombre AS encargado_nombre,
               CASE 
                 WHEN p.estado = 'Vencido' THEN GREATEST(1, DATEDIFF(NOW(), p.fecha_limite))
@@ -266,12 +338,11 @@ export const listarPrestamos = async (
       return;
     }
 
-    // Obtener los equipos asociados a cada prestamo
     const idsPrestamos = prestamos.map((p) => p.id_prestamo);
     const placeholders = idsPrestamos.map(() => "?").join(",");
 
     const [detalles] = await pool.execute<DetalleRow[]>(
-      `SELECT dp.id_detalle, dp.id_prestamo, dp.id_equipo,
+      `SELECT dp.id_detalle, dp.id_prestamo, dp.id_equipo, dp.cantidad,
               e.nombre AS equipo_nombre, e.numero_serie,
               dp.fecha_devolucion, dp.estado_equipo_entregado, dp.condicion_devolucion
        FROM DETALLE_PRESTAMO dp
@@ -292,7 +363,7 @@ export const listarPrestamos = async (
   }
 };
 
-// PATCH /api/prestamos/:id/responder - Aprobar o rechazar solicitud (RF06 / CU06 / HU05)
+// PATCH /api/prestamos/:id/responder - Aprobar o rechazar solicitud
 export const responderSolicitud = async (
   req: Request,
   res: Response,
@@ -315,14 +386,15 @@ export const responderSolicitud = async (
     return;
   }
 
-  // Regla HU05: Al rechazar, el motivo es obligatorio
   if (
     decision === "Rechazado" &&
     (!observaciones || observaciones.trim() === "")
   ) {
-    res.status(400).json({
-      mensaje: "Debes especificar el motivo al rechazar una solicitud.",
-    });
+    res
+      .status(400)
+      .json({
+        mensaje: "Debes especificar el motivo al rechazar una solicitud.",
+      });
     return;
   }
 
@@ -366,7 +438,7 @@ export const responderSolicitud = async (
   }
 };
 
-// PATCH /api/prestamos/:id/entregar - Registrar entrega fisica (RF07 / CU07 / HU06)
+// PATCH /api/prestamos/:id/entregar - Registrar entrega fisica descontando unidades
 export const registrarEntrega = async (
   req: Request,
   res: Response,
@@ -407,7 +479,8 @@ export const registrarEntrega = async (
     }
 
     const [detalles] = await connection.execute<RowDataPacket[]>(
-      `SELECT dp.id_detalle, dp.id_equipo, e.nombre, e.estado
+      `SELECT dp.id_detalle, dp.id_equipo, dp.cantidad,
+              e.nombre, e.estado, e.cantidad_disponible
        FROM DETALLE_PRESTAMO dp
        INNER JOIN EQUIPO e ON dp.id_equipo = e.id_equipo
        WHERE dp.id_prestamo = ? FOR UPDATE`,
@@ -415,10 +488,13 @@ export const registrarEntrega = async (
     );
 
     for (const det of detalles) {
-      if (det.estado !== "Disponible") {
+      const cantEntregar = Number(det.cantidad) || 1;
+      const dispActual = Number(det.cantidad_disponible);
+
+      if (det.estado === "Baja" || dispActual < cantEntregar) {
         await connection.rollback();
         res.status(400).json({
-          mensaje: `El equipo "${det.nombre}" ya no esta disponible para entrega.`,
+          mensaje: `El equipo "${det.nombre}" no tiene suficientes unidades disponibles para entrega (disponibles: ${dispActual}, requeridas: ${cantEntregar}).`,
         });
         return;
       }
@@ -434,10 +510,13 @@ export const registrarEntrega = async (
         [condicionSalida, det.id_detalle],
       );
 
-      // Al entregar, el equipo pasa a 'Prestado' (HU06)
+      const nuevaDisponible = dispActual - cantEntregar;
+      const nuevoEstadoEquipo =
+        nuevaDisponible === 0 ? "Prestado" : "Disponible";
+
       await connection.execute(
-        "UPDATE EQUIPO SET estado = 'Prestado' WHERE id_equipo = ?",
-        [det.id_equipo],
+        "UPDATE EQUIPO SET cantidad_disponible = ?, estado = ? WHERE id_equipo = ?",
+        [nuevaDisponible, nuevoEstadoEquipo, det.id_equipo],
       );
     }
 
@@ -457,7 +536,7 @@ export const registrarEntrega = async (
   }
 };
 
-// PATCH /api/prestamos/:id/devolver - Registrar devolucion (RF07 / CU08 / HU06)
+// PATCH /api/prestamos/:id/devolver - Registrar devolucion
 export const registrarDevolucion = async (
   req: Request,
   res: Response,
@@ -473,6 +552,7 @@ export const registrarDevolucion = async (
       id_equipo: number;
       condicion_devolucion: string;
       abrir_mantenimiento?: boolean;
+      cantidad_danada?: number;
       descripcion_falla?: string;
     }[];
   };
@@ -503,19 +583,20 @@ export const registrarDevolucion = async (
     }
 
     const [pendientes] = await connection.execute<RowDataPacket[]>(
-      "SELECT id_detalle, id_equipo FROM DETALLE_PRESTAMO WHERE id_prestamo = ? AND fecha_devolucion IS NULL FOR UPDATE",
+      "SELECT id_detalle, id_equipo, cantidad FROM DETALLE_PRESTAMO WHERE id_prestamo = ? AND fecha_devolucion IS NULL FOR UPDATE",
       [idPrestamo],
     );
 
     if (pendientes.length === 0) {
       await connection.rollback();
-      res.status(400).json({
-        mensaje: "Todos los equipos de este prestamo ya fueron devueltos.",
-      });
+      res
+        .status(400)
+        .json({
+          mensaje: "Todos los equipos de este prestamo ya fueron devueltos.",
+        });
       return;
     }
 
-    // Si no se envia lista especifica, se devuelven todos los pendientes del prestamo
     const itemsAProcesar =
       devoluciones && devoluciones.length > 0
         ? pendientes.filter((p) =>
@@ -525,10 +606,12 @@ export const registrarDevolucion = async (
 
     if (itemsAProcesar.length === 0) {
       await connection.rollback();
-      res.status(400).json({
-        mensaje:
-          "Ninguno de los equipos indicados esta pendiente en este prestamo.",
-      });
+      res
+        .status(400)
+        .json({
+          mensaje:
+            "Ninguno de los equipos indicados esta pendiente en este prestamo.",
+        });
       return;
     }
 
@@ -541,6 +624,15 @@ export const registrarDevolucion = async (
         infoDev?.abrir_mantenimiento === true ||
         condicionEntrada.toLowerCase() === "dañado";
 
+      const cantPrestada = Number(item.cantidad) || 1;
+      const cantDanada = estaDanado
+        ? Math.min(
+            cantPrestada,
+            Math.max(1, Number(infoDev?.cantidad_danada ?? cantPrestada)),
+          )
+        : 0;
+      const cantBuena = cantPrestada - cantDanada;
+
       await connection.execute(
         `UPDATE DETALLE_PRESTAMO 
          SET fecha_devolucion = NOW(), condicion_devolucion = ? 
@@ -548,32 +640,56 @@ export const registrarDevolucion = async (
         [condicionEntrada, item.id_detalle],
       );
 
-      if (estaDanado) {
-        // Regla HU06: Si se devuelve dañado, pasa a 'En mantenimiento' y abre registro
-        await connection.execute(
-          "UPDATE EQUIPO SET estado = 'En mantenimiento' WHERE id_equipo = ?",
-          [item.id_equipo],
-        );
+      const [eqRows] = await connection.execute<RowDataPacket[]>(
+        "SELECT cantidad_total, cantidad_disponible, estado FROM EQUIPO WHERE id_equipo = ? FOR UPDATE",
+        [item.id_equipo],
+      );
+      const eqActual = eqRows[0];
+      if (!eqActual) {
+        await connection.rollback();
+        res
+          .status(404)
+          .json({ mensaje: `Equipo con ID ${item.id_equipo} no encontrado.` });
+        return;
+      }
 
+      const nuevaDisponible = Math.min(
+        Number(eqActual.cantidad_total),
+        Number(eqActual.cantidad_disponible) + cantBuena,
+      );
+
+      if (cantDanada > 0) {
         const descFalla =
           infoDev?.descripcion_falla?.trim() ||
-          `Equipo devuelto dañado en el prestamo #${idPrestamo} (${condicionEntrada}).`;
+          `Equipo devuelto dañado en el prestamo #${idPrestamo} (${cantDanada} unidad(es)).`;
 
         await connection.execute(
-          `INSERT INTO MANTENIMIENTO (id_equipo, id_responsable, fecha_inicio, descripcion)
-           VALUES (?, ?, CURDATE(), ?)`,
-          [item.id_equipo, req.user?.id_usuario || 1, descFalla],
-        );
-      } else {
-        // Al devolver en buen estado, regresa a 'Disponible' (HU06)
-        await connection.execute(
-          "UPDATE EQUIPO SET estado = 'Disponible' WHERE id_equipo = ?",
-          [item.id_equipo],
+          `INSERT INTO MANTENIMIENTO (id_equipo, id_responsable, cantidad, fecha_inicio, descripcion)
+           VALUES (?, ?, ?, CURDATE(), ?)`,
+          [
+            item.id_equipo,
+            req.user?.id_usuario || 100001,
+            cantDanada,
+            descFalla,
+          ],
         );
       }
+
+      const nuevoEstadoEquipo =
+        eqActual.estado === "Baja"
+          ? "Baja"
+          : nuevaDisponible > 0
+            ? "Disponible"
+            : cantDanada > 0
+              ? "En mantenimiento"
+              : "Prestado";
+
+      await connection.execute(
+        "UPDATE EQUIPO SET cantidad_disponible = ?, estado = ? WHERE id_equipo = ?",
+        [nuevaDisponible, nuevoEstadoEquipo, item.id_equipo],
+      );
     }
 
-    // Verificar si ya se devolvieron todos los equipos del prestamo
     const [restantes] = await connection.execute<RowDataPacket[]>(
       "SELECT COUNT(*) AS total FROM DETALLE_PRESTAMO WHERE id_prestamo = ? AND fecha_devolucion IS NULL",
       [idPrestamo],
@@ -582,8 +698,8 @@ export const registrarDevolucion = async (
     const sinDevolver = restantes[0]?.total ?? 0;
     if (sinDevolver === 0) {
       await connection.execute(
-        "UPDATE PRESTAMO SET estado = 'Devuelto' WHERE id_prestamo = ?",
-        [idPrestamo],
+        "UPDATE PRESTAMO SET estado = 'Devuelto', id_encargado = COALESCE(?, id_encargado) WHERE id_prestamo = ?",
+        [req.user?.id_usuario || null, idPrestamo],
       );
     }
 

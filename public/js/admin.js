@@ -8,45 +8,86 @@ import {
 import { inicializarModuloReportes } from "./reportes.js";
 
 const sesion = protegerVista(["Administrador"]);
-let usuariosCache = [];
-
 if (sesion) {
-  cargarUsuarios();
-  inicializarModuloReportes();
+  inicializar();
+}
+
+async function inicializar() {
+  configurarTabs();
+
+  inicializarModuloReportes({
+    tipoId: "rep-tipo",
+    inicioId: "rep-inicio",
+    finId: "rep-fin",
+    previewBtnId: "btn-previsualizar",
+    previewContainerId: "contenedor-preview-reporte",
+    excelBtnId: "btn-excel",
+    pdfBtnId: "btn-pdf",
+  });
+
+  await cargarUsuarios();
+
   document
     .getElementById("usuario-form")
-    .addEventListener("submit", guardarUsuario);
-  document
-    .getElementById("btn-cancelar-usr")
-    .addEventListener("click", resetFormUsuario);
+    .addEventListener("submit", crearUsuario);
   document
     .getElementById("tabla-usuarios")
-    .addEventListener("click", manejarClickTabla);
+    .addEventListener("change", cambiarRol);
+  document
+    .getElementById("tabla-usuarios")
+    .addEventListener("click", toggleEstadoUsuario);
+}
+
+function configurarTabs() {
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document
+        .querySelectorAll(".tab-btn")
+        .forEach((b) => b.classList.remove("active"));
+      document
+        .querySelectorAll(".tab-panel")
+        .forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.tab).classList.add("active");
+    });
+  });
 }
 
 async function cargarUsuarios() {
   try {
-    usuariosCache = await apiFetch("/usuarios");
+    const usuarios = await apiFetch("/usuarios");
     const tbody = document.getElementById("tabla-usuarios");
 
-    tbody.innerHTML = usuariosCache
-      .map((u) => {
-        const esActivo = u.estado === "Activo";
-        const btnEstado = esActivo
-          ? `<button class="btn btn-danger btn-sm" data-estado="Inactivo" data-id="${u.id_usuario}">Desactivar</button>`
-          : `<button class="btn btn-success btn-sm" data-estado="Activo" data-id="${u.id_usuario}">Reactivar</button>`;
+    if (usuarios.length === 0) {
+      tbody.innerHTML =
+        '<tr><td colspan="6" class="text-muted">No hay usuarios registrados.</td></tr>';
+      return;
+    }
 
+    tbody.innerHTML = usuarios
+      .map((u) => {
+        const esMismo = u.id_usuario === sesion.usuario.id_usuario;
         return `
           <tr>
-            <td>${u.id_usuario}</td>
-            <td><strong>${escapeHTML(u.nombre)}</strong></td>
+            <td><strong>${u.id_usuario}</strong></td>
+            <td>${escapeHTML(u.nombre)}</td>
             <td>${escapeHTML(u.correo)}</td>
-            <td>${escapeHTML(u.matricula || "—")}</td>
-            <td>${escapeHTML(u.rol)}</td>
-            <td>${badgeEstado(u.estado)}</td>
-            <td class="acciones-cell">
-              <button class="btn btn-secondary btn-sm" data-edit="${u.id_usuario}">Editar</button>
-              ${btnEstado}
+            <td>
+              <select data-rol-id="${u.id_usuario}" ${esMismo ? "disabled" : ""}>
+                <option value="Alumno" ${u.rol === "Alumno" ? "selected" : ""}>Alumno</option>
+                <option value="Encargado" ${u.rol === "Encargado" ? "selected" : ""}>Encargado</option>
+                <option value="Administrador" ${u.rol === "Administrador" ? "selected" : ""}>Administrador</option>
+              </select>
+            </td>
+            <td>${u.activo ? badgeEstado("Disponible").replace("Disponible", "Activo") : badgeEstado("Baja").replace("Baja", "Inactivo")}</td>
+            <td>
+              ${
+                esMismo
+                  ? '<span class="text-muted">Sesion actual</span>'
+                  : `<button class="btn ${u.activo ? "btn-danger" : "btn-success"} btn-sm" data-toggle-id="${u.id_usuario}" data-activo="${u.activo ? 1 : 0}">
+                      ${u.activo ? "Desactivar" : "Activar"}
+                     </button>`
+              }
             </td>
           </tr>
         `;
@@ -57,87 +98,72 @@ async function cargarUsuarios() {
   }
 }
 
-async function guardarUsuario(e) {
+async function crearUsuario(e) {
   e.preventDefault();
-  const id = document.getElementById("usr-id").value;
-  const payload = {
-    nombre: document.getElementById("usr-nombre").value.trim(),
-    correo: document.getElementById("usr-correo").value.trim(),
-    matricula: document.getElementById("usr-matricula").value.trim(),
-    id_rol: Number(document.getElementById("usr-rol").value),
-    password: document.getElementById("usr-password").value,
-  };
+  const id_usuario = document.getElementById("usr-id").value.trim();
+  const nombre = document.getElementById("usr-nombre").value.trim();
+  const correo = document.getElementById("usr-correo").value.trim();
+  const password = document.getElementById("usr-password").value;
+  const rol = document.getElementById("usr-rol").value;
+
+  if (!/^[1-9]\d{5}$/.test(id_usuario)) {
+    mostrarAlerta(
+      "global-alert",
+      "El ID universitario debe tener exactamente 6 digitos numericos (sin iniciar en 0).",
+      "error",
+    );
+    return;
+  }
 
   try {
-    if (id) {
-      const resp = await apiFetch(`/usuarios/${id}`, {
-        method: "PUT",
-        body: JSON.stringify(payload),
-      });
-      mostrarAlerta("global-alert", resp.mensaje, "success");
-    } else {
-      const resp = await apiFetch("/usuarios", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      mostrarAlerta("global-alert", resp.mensaje, "success");
-    }
-
-    resetFormUsuario();
+    const resp = await apiFetch("/usuarios", {
+      method: "POST",
+      body: JSON.stringify({ id_usuario, nombre, correo, password, rol }),
+    });
+    mostrarAlerta(
+      "global-alert",
+      `${resp.mensaje} (ID: ${resp.id_usuario})`,
+      "success",
+    );
+    document.getElementById("usuario-form").reset();
     await cargarUsuarios();
   } catch (error) {
     mostrarAlerta("global-alert", error.message, "error");
   }
 }
 
-async function manejarClickTabla(e) {
-  const btnEdit = e.target.closest("button[data-edit]");
-  if (btnEdit) {
-    const usr = usuariosCache.find(
-      (u) => u.id_usuario === Number(btnEdit.dataset.edit),
-    );
-    if (!usr) return;
-    document.getElementById("titulo-form-usuario").textContent =
-      `Editar Usuario #${usr.id_usuario}`;
-    document.getElementById("usr-id").value = usr.id_usuario;
-    document.getElementById("usr-nombre").value = usr.nombre;
-    document.getElementById("usr-correo").value = usr.correo;
-    document.getElementById("usr-matricula").value = usr.matricula || "";
-    document.getElementById("usr-rol").value = usr.id_rol;
-    const passInput = document.getElementById("usr-password");
-    passInput.value = "";
-    passInput.required = false;
-    document.getElementById("label-password").textContent =
-      "Nueva contraseña (dejar vacío para conservar)";
-    document.getElementById("btn-cancelar-usr").style.display = "inline-flex";
-    return;
-  }
+async function cambiarRol(e) {
+  const select = e.target.closest("select[data-rol-id]");
+  if (!select) return;
+  const id = Number(select.dataset.rolId);
+  const rol = select.value;
 
-  const btnEstado = e.target.closest("button[data-estado]");
-  if (btnEstado) {
-    const id = Number(btnEstado.dataset.id);
-    const estado = btnEstado.dataset.estado;
-    try {
-      const resp = await apiFetch(`/usuarios/${id}/estado`, {
-        method: "PATCH",
-        body: JSON.stringify({ estado }),
-      });
-      mostrarAlerta("global-alert", resp.mensaje, "success");
-      await cargarUsuarios();
-    } catch (error) {
-      mostrarAlerta("global-alert", error.message, "error");
-    }
+  try {
+    const resp = await apiFetch(`/usuarios/${id}/rol`, {
+      method: "PATCH",
+      body: JSON.stringify({ rol }),
+    });
+    mostrarAlerta("global-alert", resp.mensaje, "success");
+    await cargarUsuarios();
+  } catch (error) {
+    mostrarAlerta("global-alert", error.message, "error");
   }
 }
 
-function resetFormUsuario() {
-  document.getElementById("titulo-form-usuario").textContent =
-    "Registrar Nuevo Usuario";
-  document.getElementById("usuario-form").reset();
-  document.getElementById("usr-id").value = "";
-  const passInput = document.getElementById("usr-password");
-  passInput.required = true;
-  document.getElementById("label-password").textContent =
-    "Contraseña (mín. 6 caracteres) *";
-  document.getElementById("btn-cancelar-usr").style.display = "none";
+async function toggleEstadoUsuario(e) {
+  const btn = e.target.closest("button[data-toggle-id]");
+  if (!btn) return;
+  const id = Number(btn.dataset.toggleId);
+  const activoActual = Number(btn.dataset.activo) === 1;
+
+  try {
+    const resp = await apiFetch(`/usuarios/${id}/estado`, {
+      method: "PATCH",
+      body: JSON.stringify({ activo: !activoActual }),
+    });
+    mostrarAlerta("global-alert", resp.mensaje, "success");
+    await cargarUsuarios();
+  } catch (error) {
+    mostrarAlerta("global-alert", error.message, "error");
+  }
 }

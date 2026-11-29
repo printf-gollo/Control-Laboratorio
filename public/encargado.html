@@ -3,18 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Panel de Encargado | Control de Laboratorio</title>
+    <title>Panel de Encargado | Administrador de laboratorios</title>
     <link rel="stylesheet" href="/css/styles.css" />
   </head>
   <body>
     <header class="navbar">
-      <h1>Gestión Operativa de Laboratorio</h1>
+      <div class="navbar-brand">
+        <img src="/logouaa.png" alt="Logo UAA" class="navbar-logo" />
+        <h1>Administrador de laboratorios</h1>
+      </div>
       <div class="navbar-actions">
         <span id="nav-extra"></span>
         <a href="/catalogo.html">Vista Catalogo</a>
         <span id="user-info"></span>
         <button id="btn-logout" class="btn btn-secondary btn-sm">
-          Cerrar sesión
+          Cerrar sesion
         </button>
       </div>
     </header>
@@ -34,50 +37,78 @@
         </button>
       </div>
 
-      <!-- TAB 1: PRESTAMOS -->
+      <!-- TAB 1: CONTROL DE PRESTAMOS -->
       <section id="tab-prestamos" class="tab-panel active">
         <div class="card">
-          <div
-            style="
-              display: flex;
-              flex-wrap: wrap;
-              justify-content: space-between;
-              align-items: center;
-              gap: 0.5rem;
-              margin-bottom: 1rem;
-            "
+          <h3>Control de Prestamos y Solicitudes</h3>
+          <form
+            id="buscar-prestamos-form"
+            class="grid-form"
+            style="margin-bottom: 1rem"
           >
-            <h3 style="margin: 0">Control de Prestamos</h3>
-            <select id="filtro-estado-prestamo" style="max-width: 220px">
-              <option value="">Todos los estados</option>
-              <option value="Solicitado">Solicitados (Pendientes)</option>
-              <option value="Aprobado">Aprobados (Por entregar)</option>
-              <option value="Activo">Activos</option>
-              <option value="Vencido">Vencidos</option>
-              <option value="Devuelto">Devueltos</option>
-              <option value="Rechazado">Rechazados</option>
-            </select>
-          </div>
+            <div class="form-group">
+              <label for="prestamo-usuario-id"
+                >ID del alumno (6 digitos, opcional)</label
+              >
+              <input
+                type="text"
+                id="prestamo-usuario-id"
+                inputmode="numeric"
+                pattern="[1-9][0-9]{5}"
+                minlength="6"
+                maxlength="6"
+                placeholder="Todos o escribe ID de 6 digitos"
+              />
+            </div>
+            <div class="form-group">
+              <label for="filtro-estado-prestamo">Estado (opcional)</label>
+              <select id="filtro-estado-prestamo">
+                <option value="">Todos los estados</option>
+                <option value="Solicitado">Solicitados (Pendientes)</option>
+                <option value="Aprobado">Aprobados (Por entregar)</option>
+                <option value="Activo">Activos</option>
+                <option value="Vencido">Vencidos</option>
+                <option value="Devuelto">Devueltos</option>
+                <option value="Rechazado">Rechazados</option>
+              </select>
+            </div>
+            <div class="form-group acciones-cell">
+              <button type="submit" class="btn btn-primary">Filtrar</button>
+              <button
+                type="button"
+                id="btn-limpiar-prestamos"
+                class="btn btn-secondary"
+              >
+                Ver todos
+              </button>
+            </div>
+          </form>
 
           <div class="table-responsive">
             <table>
               <thead>
                 <tr>
                   <th>Folio</th>
-                  <th>Solicitante</th>
-                  <th>Equipos</th>
+                  <th>Alumno</th>
+                  <th>Equipos y Unidades</th>
                   <th>Fechas</th>
                   <th>Estado</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
-              <tbody id="tabla-prestamos"></tbody>
+              <tbody id="tabla-prestamos">
+                <tr>
+                  <td colspan="6" class="text-muted">
+                    Cargando prestamos y solicitudes...
+                  </td>
+                </tr>
+              </tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- TAB 2: INVENTARIO -->
+      <!-- TAB 2: INVENTARIO DE EQUIPOS -->
       <section id="tab-inventario" class="tab-panel">
         <div class="card">
           <h3 id="titulo-form-equipo">Registrar Nuevo Equipo</h3>
@@ -88,11 +119,21 @@
               <input type="text" id="eq-nombre" required />
             </div>
             <div class="form-group">
-              <label for="eq-serie">Número de serie</label>
-              <input type="text" id="eq-serie" placeholder="Único" />
+              <label for="eq-serie">Numero de serie / Modelo</label>
+              <input type="text" id="eq-serie" placeholder="Opcional" />
             </div>
             <div class="form-group">
-              <label for="eq-categoria">Categoría *</label>
+              <label for="eq-cantidad">Unidades totales *</label>
+              <input
+                type="number"
+                id="eq-cantidad"
+                min="1"
+                value="1"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label for="eq-categoria">Categoria *</label>
               <select id="eq-categoria" required></select>
             </div>
             <div class="form-group">
@@ -124,42 +165,79 @@
         </div>
 
         <div class="card">
-          <h3>Inventario Registrado</h3>
-          <div class="table-responsive">
-            <table>
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Nombre</th>
-                  <th>No. Serie</th>
-                  <th>Categoría</th>
-                  <th>Laboratorio</th>
-                  <th>Estado</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
-              <tbody id="tabla-inventario"></tbody>
-            </table>
+          <h3>Inventario Registrado por Laboratorio</h3>
+          <form
+            id="buscar-equipo-form"
+            class="grid-form"
+            style="margin-bottom: 1.25rem"
+          >
+            <div class="form-group">
+              <label for="inv-criterio">Buscar por</label>
+              <select id="inv-criterio">
+                <option value="id">ID del equipo</option>
+                <option value="nombre">Nombre exacto del aparato</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="inv-valor">Valor exacto *</label>
+              <input
+                type="text"
+                id="inv-valor"
+                required
+                placeholder="Ej. 1 o Osciloscopio Digital Tektronix TBS1052C"
+              />
+            </div>
+            <div class="form-group acciones-cell">
+              <button type="submit" class="btn btn-primary">Consultar</button>
+              <button
+                type="button"
+                id="btn-limpiar-inventario"
+                class="btn btn-secondary"
+              >
+                Ver todos
+              </button>
+            </div>
+          </form>
+
+          <div id="contenedor-inventario-labs">
+            <p class="text-muted">Cargando inventario...</p>
           </div>
         </div>
       </section>
 
-      <!-- TAB 3: MANTENIMIENTOS -->
+      <!-- TAB 3: MANTENIMIENTOS Y REPORTES -->
       <section id="tab-mantenimiento" class="tab-panel">
         <div class="card">
           <h3>Enviar Equipo a Mantenimiento</h3>
-          <form id="mant-form" class="grid-form">
+
+          <form id="mant-form" class="grid-form" style="margin-bottom: 0.75rem">
             <div class="form-group">
-              <label for="mant-equipo">Equipo disponible *</label>
-              <select id="mant-equipo" required></select>
+              <label for="mant-equipo-id">ID del equipo disponible *</label>
+              <input
+                type="number"
+                id="mant-equipo-id"
+                min="1"
+                required
+                placeholder="Selecciona abajo o escribe el ID"
+              />
             </div>
             <div class="form-group">
-              <label for="mant-desc">Descripción de falla o servicio *</label>
+              <label for="mant-cantidad">Unidades *</label>
+              <input
+                type="number"
+                id="mant-cantidad"
+                min="1"
+                value="1"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label for="mant-desc">Descripcion de falla o servicio *</label>
               <input
                 type="text"
                 id="mant-desc"
                 required
-                placeholder="Ej. Calibración anual o cambio de fusible"
+                placeholder="Ej. Calibracion anual o cambio de fusible"
               />
             </div>
             <div class="form-group">
@@ -168,26 +246,190 @@
               </button>
             </div>
           </form>
-        </div>
 
-        <div class="card">
-          <h3>Historial de Mantenimientos</h3>
+          <p
+            id="mant-equipo-seleccionado-info"
+            class="text-muted"
+            style="margin-bottom: 1rem; font-weight: 600; color: var(--primary)"
+          ></p>
+
+          <hr
+            style="border: 0; border-top: 1px solid #e5e7eb; margin: 1rem 0"
+          />
+
+          <h4 style="margin-bottom: 0.75rem; color: var(--text)">
+            Listado de Equipos Existentes
+          </h4>
+          <form
+            id="filtrar-equipos-mant-form"
+            class="grid-form"
+            style="margin-bottom: 1rem"
+          >
+            <div class="form-group">
+              <label for="mant-filtro-nombre">Nombre o No. Serie</label>
+              <input
+                type="text"
+                id="mant-filtro-nombre"
+                placeholder="Ej. Osciloscopio, Fluke..."
+              />
+            </div>
+            <div class="form-group">
+              <label for="mant-filtro-lab">Laboratorio</label>
+              <select id="mant-filtro-lab">
+                <option value="">Todos los laboratorios</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="mant-filtro-estado">Estado</label>
+              <select id="mant-filtro-estado">
+                <option value="" selected>Todos</option>
+                <option value="Disponible">Disponible</option>
+                <option value="En mantenimiento">En mantenimiento</option>
+                <option value="Prestado">Prestado</option>
+                <option value="Baja">Baja</option>
+              </select>
+            </div>
+            <div class="form-group acciones-cell">
+              <button type="submit" class="btn btn-primary">Filtrar</button>
+              <button
+                type="button"
+                id="btn-limpiar-equipos-mant"
+                class="btn btn-secondary"
+              >
+                Ver todos
+              </button>
+            </div>
+          </form>
+
           <div class="table-responsive">
             <table>
               <thead>
                 <tr>
                   <th>ID</th>
                   <th>Equipo</th>
+                  <th>No. Serie</th>
+                  <th>Categoria</th>
+                  <th>Laboratorio</th>
+                  <th>Disponibles</th>
+                  <th>Estado</th>
+                  <th>Accion</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-equipos-mant">
+                <tr>
+                  <td colspan="8" class="text-muted">
+                    Cargando listado de equipos...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Equipos en Mantenimiento y Consultas</h3>
+          <form
+            id="buscar-mant-form"
+            class="grid-form"
+            style="margin-bottom: 0.75rem"
+          >
+            <div class="form-group">
+              <label for="mant-criterio">Buscar por</label>
+              <select id="mant-criterio">
+                <option value="id">ID de mantenimiento</option>
+                <option value="nombre">Nombre del equipo</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="mant-valor">Termino de busqueda *</label>
+              <input
+                type="text"
+                id="mant-valor"
+                required
+                placeholder="Ej. 1 o Multimetro"
+              />
+            </div>
+            <div class="form-group acciones-cell">
+              <button type="submit" class="btn btn-primary">Buscar</button>
+              <button
+                type="button"
+                id="btn-ver-mant-activos"
+                class="btn btn-secondary"
+              >
+                Ver en mantenimiento
+              </button>
+            </div>
+          </form>
+
+          <p
+            id="subtitulo-mant"
+            class="text-muted"
+            style="margin-bottom: 0.75rem"
+          >
+            Mostrando equipos actualmente en mantenimiento
+          </p>
+
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Equipo</th>
+                  <th>Unidades</th>
+                  <th>Estado Equipo</th>
                   <th>Responsable</th>
                   <th>Inicio</th>
                   <th>Fin</th>
-                  <th>Descripción</th>
-                  <th>Acción</th>
+                  <th>Descripcion</th>
+                  <th>Accion</th>
                 </tr>
               </thead>
-              <tbody id="tabla-mantenimientos"></tbody>
+              <tbody id="tabla-mantenimientos">
+                <tr>
+                  <td colspan="9" class="text-muted">
+                    Cargando equipos en mantenimiento...
+                  </td>
+                </tr>
+              </tbody>
             </table>
           </div>
+        </div>
+
+        <!-- REPORTES DE MANTENIMIENTO -->
+        <div class="card">
+          <h3>Reportes de Mantenimiento</h3>
+          <form id="reportes-mant-form" class="grid-form">
+            <div class="form-group">
+              <label for="rep-mant-tipo">Tipo de reporte</label>
+              <select id="rep-mant-tipo">
+                <option value="mantenimientos-todos">
+                  Todos los mantenimientos
+                </option>
+                <option value="mantenimientos-activos">
+                  Mantenimientos activos (en curso)
+                </option>
+                <option value="mantenimientos-cerrados">
+                  Mantenimientos cerrados
+                </option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="rep-mant-inicio">Fecha inicio (opcional)</label>
+              <input type="date" id="rep-mant-inicio" />
+            </div>
+            <div class="form-group">
+              <label for="rep-mant-fin">Fecha fin (opcional)</label>
+              <input type="date" id="rep-mant-fin" />
+            </div>
+            <div class="form-group acciones-cell">
+              <button type="button" id="btn-mant-excel" class="btn btn-success">
+                Excel (.xlsx)
+              </button>
+              <button type="button" id="btn-mant-pdf" class="btn btn-danger">
+                PDF (.pdf)
+              </button>
+            </div>
+          </form>
         </div>
       </section>
     </main>
@@ -199,7 +441,7 @@
           id="modal-titulo"
           style="color: var(--primary); margin-bottom: 1rem"
         >
-          Acción
+          Accion
         </h3>
         <form id="modal-form">
           <div id="modal-contenido"></div>

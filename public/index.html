@@ -3,30 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Iniciar Sesion | Control de Equipos de Laboratorio</title>
+    <title>Iniciar Sesion | Administrador de laboratorios</title>
     <link rel="stylesheet" href="/css/styles.css" />
   </head>
   <body>
     <div class="login-wrapper">
       <div class="login-card">
-        <h2 style="color: var(--primary); margin-bottom: 0.25rem">
-          Control de Laboratorio
-        </h2>
-        <p class="text-muted" style="margin-bottom: 1.25rem">
-          Ingresa tus credenciales institucionales
-        </p>
+        <div style="text-align: center; margin-bottom: 1.5rem">
+          <img
+            src="/logouaa.png"
+            alt="Logo UAA"
+            style="height: 58px; width: auto; margin-bottom: 0.6rem"
+          />
+          <h2 style="color: var(--primary); margin-bottom: 0.25rem">
+            Administrador de laboratorios
+          </h2>
+          <p class="text-muted">Inicia sesion con tu cuenta institucional</p>
+        </div>
 
         <div id="login-alert" class="alert"></div>
 
-        <form id="login-form">
+        <form id="login-form" onsubmit="return false;">
           <div class="form-group">
-            <label for="correo">Correo electronico</label>
+            <label for="correo">Correo electronico o ID</label>
             <input
-              type="email"
+              type="text"
               id="correo"
               required
-              placeholder="usuario@uaa.edu.mx"
-              autocomplete="email"
+              placeholder="correo@edu.uaa.mx"
             />
           </div>
           <div class="form-group">
@@ -35,20 +39,21 @@
               type="password"
               id="password"
               required
-              placeholder="••••••••"
-              autocomplete="current-password"
+              placeholder="Tu contraseña"
             />
           </div>
           <button
-            type="submit"
-            id="btn-submit"
+            type="button"
+            id="btn-entrar"
             class="btn btn-primary btn-block"
+            style="margin-top: 0.5rem"
           >
-            Iniciar sesion
+            Entrar
           </button>
         </form>
       </div>
     </div>
+
     <script type="module" src="/js/auth.js"></script>
   </body>
 </html>

@@ -13,28 +13,25 @@ const router = Router();
 
 router.use(verificarToken);
 
-// Consultar prestamos (Solicitante ve su historial CU10; Encargado/Admin ven todos)
 router.get("/", listarPrestamos);
 
-// Solicitar prestamo (CU05 - Solicitante)
 router.post(
   "/",
-  permitirRoles("Solicitante", "Administrador"),
+  permitirRoles("Alumno", "Encargado", "Administrador"),
   [
     body("fecha_inicio")
       .notEmpty()
       .withMessage("La fecha de inicio es obligatoria"),
     body("fecha_limite")
       .notEmpty()
-      .withMessage("La fecha limite de devolucion es obligatoria"),
+      .withMessage("La fecha limite es obligatoria"),
     body("equipos")
       .isArray({ min: 1 })
-      .withMessage("Debes incluir al menos un equipo"),
+      .withMessage("Debes seleccionar al menos un equipo"),
   ],
   solicitarPrestamo,
 );
 
-// Gestion operativa del prestamo (CU06, CU07, CU08 - Encargado y Administrador)
 router.patch(
   "/:id/responder",
   permitirRoles("Encargado", "Administrador"),

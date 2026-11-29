@@ -1,18 +1,20 @@
-```
 <!doctype html>
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Panel de Administracion | Control de Laboratorio</title>
+    <title>Panel Administrador | Administrador de laboratorios</title>
     <link rel="stylesheet" href="/css/styles.css" />
   </head>
   <body>
     <header class="navbar">
-      <h1>Administracion del Sistema</h1>
+      <div class="navbar-brand">
+        <img src="/logouaa.png" alt="Logo UAA" class="navbar-logo" />
+        <h1>Administrador de laboratorios</h1>
+      </div>
       <div class="navbar-actions">
-        <a href="/encargado.html">Inventario y Prestamos</a>
-        <a href="/catalogo.html">Catalogo</a>
+        <a href="/encargado.html">Panel Operativo</a>
+        <a href="/catalogo.html">Vista Catalogo</a>
         <span id="user-info"></span>
         <button id="btn-logout" class="btn btn-secondary btn-sm">
           Cerrar sesion
@@ -23,113 +25,147 @@
     <main class="container">
       <div id="global-alert" class="alert"></div>
 
-      <div class="card">
-        <h3 id="titulo-form-usuario">Registrar Nuevo Usuario</h3>
-        <form id="usuario-form" class="grid-form">
-          <input type="hidden" id="usr-id" />
-          <div class="form-group">
-            <label for="usr-nombre">Nombre completo *</label>
-            <input type="text" id="usr-nombre" required />
-          </div>
-          <div class="form-group">
-            <label for="usr-correo">Correo institucional *</label>
-            <input type="email" id="usr-correo" required />
-          </div>
-          <div class="form-group">
-            <label for="usr-matricula">Matricula / No. Empleado</label>
-            <input type="text" id="usr-matricula" />
-          </div>
-          <div class="form-group">
-            <label for="usr-rol">Rol *</label>
-            <select id="usr-rol" required>
-              <option value="3">Solicitante</option>
-              <option value="2">Encargado</option>
-              <option value="1">Administrador</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="usr-password" id="label-password"
-              >Contraseña (min. 6 caracteres) *</label
-            >
-            <input type="password" id="usr-password" minlength="6" required />
-          </div>
-          <div class="form-group acciones-cell">
-            <button type="submit" class="btn btn-primary">
-              Guardar Usuario
-            </button>
-            <button
-              type="button"
-              id="btn-cancelar-usr"
-              class="btn btn-secondary"
-              style="display: none"
-            >
-              Cancelar
-            </button>
-          </div>
-        </form>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="tab-usuarios">
+          Gestion de Usuarios
+        </button>
+        <button class="tab-btn" data-tab="tab-reportes">
+          Reportes Generales
+        </button>
       </div>
 
-      <div class="card">
-        <h3>Usuarios Registrados</h3>
-        <div class="table-responsive">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Nombre</th>
-                <th>Correo</th>
-                <th>Matricula</th>
-                <th>Rol</th>
-                <th>Estado</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody id="tabla-usuarios"></tbody>
-          </table>
+      <!-- TAB 1: GESTION DE USUARIOS -->
+      <section id="tab-usuarios" class="tab-panel active">
+        <div class="card">
+          <h3>Registrar Nuevo Usuario</h3>
+          <form id="usuario-form" class="grid-form">
+            <div class="form-group">
+              <label for="usr-id">ID Universitario (6 digitos) *</label>
+              <input
+                type="text"
+                id="usr-id"
+                inputmode="numeric"
+                pattern="[1-9][0-9]{5}"
+                minlength="6"
+                maxlength="6"
+                required
+                placeholder="Ej. 284512"
+              />
+            </div>
+            <div class="form-group">
+              <label for="usr-nombre">Nombre completo *</label>
+              <input
+                type="text"
+                id="usr-nombre"
+                required
+                placeholder="Nombre y apellidos"
+              />
+            </div>
+            <div class="form-group">
+              <label for="usr-correo">Correo electronico *</label>
+              <input
+                type="email"
+                id="usr-correo"
+                required
+                placeholder="usuario@edu.uaa.mx"
+              />
+            </div>
+            <div class="form-group">
+              <label for="usr-password">Contraseña *</label>
+              <input
+                type="password"
+                id="usr-password"
+                minlength="6"
+                required
+                placeholder="Minimo 6 caracteres"
+              />
+            </div>
+            <div class="form-group">
+              <label for="usr-rol">Rol *</label>
+              <select id="usr-rol" required>
+                <option value="Alumno">Alumno</option>
+                <option value="Encargado">Encargado</option>
+                <option value="Administrador">Administrador</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <button type="submit" class="btn btn-primary btn-block">
+                Registrar Usuario
+              </button>
+            </div>
+          </form>
         </div>
-      </div>
 
-      <!-- SECCION DE REPORTES (CU11 / HU08) -->
-      <div class="card">
-        <h3>Generacion de Reportes</h3>
-        <form id="reportes-form" class="grid-form" style="margin-bottom: 1rem">
-          <div class="form-group">
-            <label for="rep-tipo">Tipo de reporte</label>
-            <select id="rep-tipo">
-              <option value="inventario">Estado actual del inventario</option>
-              <option value="mas-prestados">Equipos mas prestados</option>
-              <option value="vencidos">Prestamos vencidos</option>
-            </select>
+        <div class="card">
+          <h3>Usuarios Registrados</h3>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nombre</th>
+                  <th>Correo</th>
+                  <th>Rol</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-usuarios">
+                <tr>
+                  <td colspan="6" class="text-muted">Cargando usuarios...</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div class="form-group">
-            <label for="rep-inicio">Fecha inicio (opcional)</label>
-            <input type="date" id="rep-inicio" />
-          </div>
-          <div class="form-group">
-            <label for="rep-fin">Fecha fin (opcional)</label>
-            <input type="date" id="rep-fin" />
-          </div>
-          <div class="form-group acciones-cell">
-            <button type="submit" class="btn btn-primary">Consultar</button>
-            <button type="button" id="btn-export-excel" class="btn btn-success">
-              Excel (.xlsx)
-            </button>
-            <button type="button" id="btn-export-pdf" class="btn btn-danger">
-              PDF (.pdf)
-            </button>
-          </div>
-        </form>
-
-        <h4 id="rep-titulo" style="margin-bottom: 0.75rem; color: var(--text)">
-          Vista Previa
-        </h4>
-        <div class="table-responsive">
-          <table>
-            <thead id="rep-thead"></thead>
-            <tbody id="rep-tbody"></tbody>
-          </table>
         </div>
-      </div>
+      </section>
+
+      <!-- TAB 2: REPORTES -->
+      <section id="tab-reportes" class="tab-panel">
+        <div class="card">
+          <h3>Generar y Exportar Reportes</h3>
+          <form id="reporte-form" class="grid-form" style="margin-bottom: 1rem">
+            <div class="form-group">
+              <label for="rep-tipo">Tipo de reporte</label>
+              <select id="rep-tipo">
+                <option value="inventario">Estado del inventario</option>
+                <option value="mas-prestados">Equipos mas prestados</option>
+                <option value="vencidos">Prestamos vencidos</option>
+                <option value="por-encargado">
+                  Prestamos por encargado / admin
+                </option>
+                <option value="mantenimientos-todos">
+                  Todos los mantenimientos
+                </option>
+                <option value="mantenimientos-activos">
+                  Mantenimientos activos
+                </option>
+                <option value="mantenimientos-cerrados">
+                  Mantenimientos cerrados
+                </option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="rep-inicio">Fecha inicio (opcional)</label>
+              <input type="date" id="rep-inicio" />
+            </div>
+            <div class="form-group">
+              <label for="rep-fin">Fecha fin (opcional)</label>
+              <input type="date" id="rep-fin" />
+            </div>
+            <div class="form-group acciones-cell">
+              <button type="button" id="btn-excel" class="btn btn-success">
+                Excel (.xlsx)
+              </button>
+              <button type="button" id="btn-pdf" class="btn btn-danger">
+                PDF (.pdf)
+              </button>
+            </div>
+          </form>
+
+          <div id="contenedor-preview-reporte" class="table-responsive"></div>
+        </div>
+      </section>
     </main>
 
     <script type="module" src="/js/admin.js"></script>
