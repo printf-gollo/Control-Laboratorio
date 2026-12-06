@@ -142,24 +142,23 @@ export const obtenerEquipoPorId = async (
   }
 };
 
-// POST /api/equipos - Registrar nuevo equipo con cantidad de unidades
+// POST /api/equipos - Registrar nuevo equipo validando nombre y serie únicos
 export const crearEquipo = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const errores = validationResult(req);
   if (!errores.isEmpty()) {
-    res
-      .status(400)
-      .json({
-        mensaje: "Datos de equipo inválidos.",
-        errores: errores.array(),
-      });
+    res.status(400).json({
+      mensaje: "Datos de equipo inválidos.",
+      errores: errores.array(),
+    });
     return;
   }
 
   const { nombre, numero_serie, cantidad_total, id_categoria, id_laboratorio } =
     req.body;
+  const nombreLimpio = String(nombre).trim();
   const serieLimpia =
     numero_serie && String(numero_serie).trim() !== ""
       ? String(numero_serie).trim()
@@ -175,17 +174,26 @@ export const crearEquipo = async (
   }
 
   try {
+    const [existeNombre] = await pool.execute<RowDataPacket[]>(
+      "SELECT id_equipo FROM EQUIPO WHERE LOWER(nombre) = LOWER(?)",
+      [nombreLimpio],
+    );
+    if (existeNombre.length > 0) {
+      res.status(409).json({
+        mensaje: "Ya existe un equipo registrado con ese nombre.",
+      });
+      return;
+    }
+
     if (serieLimpia) {
       const [existeSerie] = await pool.execute<RowDataPacket[]>(
         "SELECT id_equipo FROM EQUIPO WHERE numero_serie = ?",
         [serieLimpia],
       );
       if (existeSerie.length > 0) {
-        res
-          .status(409)
-          .json({
-            mensaje: "Ya existe un equipo registrado con ese número de serie.",
-          });
+        res.status(409).json({
+          mensaje: "Ya existe un equipo registrado con ese número de serie.",
+        });
         return;
       }
     }
@@ -194,7 +202,7 @@ export const crearEquipo = async (
       `INSERT INTO EQUIPO (nombre, numero_serie, cantidad_total, cantidad_disponible, estado, id_categoria, id_laboratorio)
        VALUES (?, ?, ?, ?, 'Disponible', ?, ?)`,
       [
-        nombre.trim(),
+        nombreLimpio,
         serieLimpia,
         totalUnidades,
         totalUnidades,
@@ -220,12 +228,10 @@ export const actualizarEquipo = async (
 ): Promise<void> => {
   const errores = validationResult(req);
   if (!errores.isEmpty()) {
-    res
-      .status(400)
-      .json({
-        mensaje: "Datos de actualización inválidos.",
-        errores: errores.array(),
-      });
+    res.status(400).json({
+      mensaje: "Datos de actualización inválidos.",
+      errores: errores.array(),
+    });
     return;
   }
 
@@ -244,6 +250,7 @@ export const actualizarEquipo = async (
     id_categoria,
     id_laboratorio,
   } = req.body;
+  const nombreLimpio = String(nombre).trim();
   const serieLimpia =
     numero_serie && String(numero_serie).trim() !== ""
       ? String(numero_serie).trim()
@@ -257,6 +264,17 @@ export const actualizarEquipo = async (
     const actual = actualRows[0];
     if (!actual) {
       res.status(404).json({ mensaje: "Equipo no encontrado." });
+      return;
+    }
+
+    const [existeNombre] = await pool.execute<RowDataPacket[]>(
+      "SELECT id_equipo FROM EQUIPO WHERE LOWER(nombre) = LOWER(?) AND id_equipo != ?",
+      [nombreLimpio, id],
+    );
+    if (existeNombre.length > 0) {
+      res.status(409).json({
+        mensaje: "Ya existe otro equipo registrado con ese nombre.",
+      });
       return;
     }
 
@@ -278,25 +296,46 @@ export const actualizarEquipo = async (
         ? Number(cantidad_total)
         : Number(actual.cantidad_total);
     if (!Number.isInteger(nuevoTotal) || nuevoTotal < 1) {
-      res
-        .status(400)
-        .json({
-          mensaje: "La cantidad total debe ser un entero mayor o igual a 1.",
-        });
+      res.status(400).json({
+        mensaje: "La cantidad total debe ser un entero mayor o igual a 1.",
+      });
       return;
     }
 
+    let nuevoEstado = estado || actual.estado;
     const diferenciaTotal = nuevoTotal - Number(actual.cantidad_total);
     let nuevaDisponible =
       cantidad_disponible !== undefined
         ? Number(cantidad_disponible)
         : Math.max(0, Number(actual.cantidad_disponible) + diferenciaTotal);
 
+    if (
+      actual.estado === "Baja" &&
+      nuevoEstado !== "Baja" &&
+      cantidad_disponible === undefined
+    ) {
+      const [prestadasRows] = await pool.execute<RowDataPacket[]>(
+        `SELECT COALESCE(SUM(dp.cantidad), 0) AS total
+         FROM DETALLE_PRESTAMO dp
+         INNER JOIN PRESTAMO p ON dp.id_prestamo = p.id_prestamo
+         WHERE dp.id_equipo = ? AND dp.fecha_devolucion IS NULL AND p.estado IN ('Aprobado', 'Activo', 'Vencido')`,
+        [id],
+      );
+      const [mantRows] = await pool.execute<RowDataPacket[]>(
+        `SELECT COALESCE(SUM(cantidad), 0) AS total
+         FROM MANTENIMIENTO
+         WHERE id_equipo = ? AND fecha_fin IS NULL`,
+        [id],
+      );
+      const ocupadas =
+        Number(prestadasRows[0]!.total) + Number(mantRows[0]!.total);
+      nuevaDisponible = Math.max(0, nuevoTotal - ocupadas);
+    }
+
     if (nuevaDisponible > nuevoTotal) {
       nuevaDisponible = nuevoTotal;
     }
 
-    let nuevoEstado = estado || actual.estado;
     if (nuevoEstado === "Baja") {
       nuevaDisponible = 0;
     } else if (nuevaDisponible > 0 && nuevoEstado !== "En mantenimiento") {
@@ -311,7 +350,7 @@ export const actualizarEquipo = async (
            estado = ?, id_categoria = ?, id_laboratorio = ?
        WHERE id_equipo = ?`,
       [
-        nombre.trim(),
+        nombreLimpio,
         serieLimpia,
         nuevoTotal,
         nuevaDisponible,
@@ -373,6 +412,43 @@ export const darDeBajaEquipo = async (
     res
       .status(500)
       .json({ mensaje: "Error interno al dar de baja el equipo." });
+  }
+};
+
+// DELETE /api/equipos/:id - Eliminar dispositivo del inventario
+export const eliminarEquipo = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ mensaje: "ID de equipo inválido." });
+    return;
+  }
+
+  try {
+    const [result] = await pool.execute<ResultSetHeader>(
+      "DELETE FROM EQUIPO WHERE id_equipo = ?",
+      [id],
+    );
+
+    if (result.affectedRows === 0) {
+      res.status(404).json({ mensaje: "Equipo no encontrado." });
+      return;
+    }
+
+    res.json({ mensaje: "Equipo eliminado correctamente." });
+  } catch (error: unknown) {
+    const err = error as { errno?: number; code?: string };
+    if (err.errno === 1451 || err.code === "ER_ROW_IS_REFERENCED_2") {
+      res.status(400).json({
+        mensaje:
+          "No se puede eliminar el equipo porque tiene préstamos o mantenimientos asociados. Dalo de baja en su lugar.",
+      });
+      return;
+    }
+    console.error("Error al eliminar equipo:", error);
+    res.status(500).json({ mensaje: "Error interno al eliminar el equipo." });
   }
 };
 

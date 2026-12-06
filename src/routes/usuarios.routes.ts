@@ -5,6 +5,7 @@ import {
   crearUsuario,
   cambiarRolUsuario,
   cambiarEstadoUsuario,
+  eliminarUsuario,
 } from "../controllers/usuarios.controller";
 import { verificarToken, permitirRoles } from "../middlewares/auth.middleware";
 
@@ -35,5 +36,6 @@ router.post(
 
 router.patch("/:id/rol", cambiarRolUsuario);
 router.patch("/:id/estado", cambiarEstadoUsuario);
+router.delete("/:id", eliminarUsuario);
 
 export default router;

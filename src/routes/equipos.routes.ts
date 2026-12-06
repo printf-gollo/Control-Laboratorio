@@ -6,6 +6,7 @@ import {
   crearEquipo,
   actualizarEquipo,
   darDeBajaEquipo,
+  eliminarEquipo,
   listarCategorias,
   listarLaboratorios,
 } from "../controllers/equipos.controller";
@@ -64,6 +65,12 @@ router.patch(
   "/:id/baja",
   permitirRoles("Encargado", "Administrador"),
   darDeBajaEquipo,
+);
+
+router.delete(
+  "/:id",
+  permitirRoles("Encargado", "Administrador"),
+  eliminarEquipo,
 );
 
 export default router;

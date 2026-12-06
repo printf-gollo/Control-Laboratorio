@@ -63,17 +63,42 @@ async function inicializar() {
       const id = Number(btn.dataset.id);
       const nombre = btn.dataset.nombre;
       const max = Number(btn.dataset.max) || 1;
-      const inputCant = document.querySelector(`input[data-cant-eq="${id}"]`);
-      const cantElegida = Math.min(
-        max,
-        Math.max(1, Number(inputCant?.value || 1)),
-      );
 
       if (equiposSeleccionados.has(id)) {
         equiposSeleccionados.delete(id);
-      } else {
-        equiposSeleccionados.set(id, { nombre, cantidad: cantElegida, max });
+        renderSeleccionados();
+        buscarEquipos();
+        return;
       }
+
+      const inputCant = document.querySelector(`input[data-cant-eq="${id}"]`);
+      const cantIngresada = Number(inputCant?.value);
+
+      if (!Number.isInteger(cantIngresada) || cantIngresada < 1) {
+        mostrarAlerta(
+          "global-alert",
+          `Ingresa una cantidad valida (minimo 1 unidad) para "${nombre}".`,
+          "error",
+        );
+        document
+          .getElementById("global-alert")
+          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        return;
+      }
+
+      if (cantIngresada > max) {
+        mostrarAlerta(
+          "global-alert",
+          `Estas pidiendo ${cantIngresada} unidad(es) de "${nombre}", pero solo hay ${max} disponible(s).`,
+          "error",
+        );
+        document
+          .getElementById("global-alert")
+          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        return;
+      }
+
+      equiposSeleccionados.set(id, { nombre, cantidad: cantIngresada, max });
       renderSeleccionados();
       buscarEquipos();
     });
@@ -203,11 +228,11 @@ async function buscarEquipos() {
               const valCant = itemSel ? itemSel.cantidad : 1;
               accionHtml = itemSel
                 ? `<div class="acciones-cell">
-                     <input type="number" data-cant-eq="${eq.id_equipo}" value="${valCant}" min="1" max="${eq.cantidad_disponible}" disabled style="width: 68px; padding: 0.3rem 0.45rem;">
+                     <input type="number" data-cant-eq="${eq.id_equipo}" value="${valCant}" min="1" disabled style="width: 68px; padding: 0.3rem 0.45rem;">
                      <button type="button" class="btn btn-warning btn-sm" data-id="${eq.id_equipo}" data-nombre="${escapeHTML(eq.nombre)}" data-max="${eq.cantidad_disponible}">Quitar</button>
                    </div>`
                 : `<div class="acciones-cell">
-                     <input type="number" data-cant-eq="${eq.id_equipo}" value="1" min="1" max="${eq.cantidad_disponible}" style="width: 68px; padding: 0.3rem 0.45rem;" title="Unidades a pedir">
+                     <input type="number" data-cant-eq="${eq.id_equipo}" value="1" min="1" style="width: 68px; padding: 0.3rem 0.45rem;" title="Unidades a pedir">
                      <button type="button" class="btn btn-primary btn-sm" data-id="${eq.id_equipo}" data-nombre="${escapeHTML(eq.nombre)}" data-max="${eq.cantidad_disponible}">Seleccionar</button>
                    </div>`;
             }
@@ -286,6 +311,17 @@ async function enviarSolicitud(e) {
       "error",
     );
     return;
+  }
+
+  for (const [, item] of equiposSeleccionados.entries()) {
+    if (item.cantidad > item.max) {
+      mostrarAlerta(
+        "global-alert",
+        `Estas pidiendo ${item.cantidad} unidad(es) de "${item.nombre}", pero solo hay ${item.max} disponible(s).`,
+        "error",
+      );
+      return;
+    }
   }
 
   const fechaInicio = document.getElementById("fecha-inicio").value;

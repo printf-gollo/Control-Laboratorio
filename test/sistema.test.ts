@@ -130,7 +130,7 @@ describe("1. Seguridad, Autenticacion y Usuarios", () => {
     expect(res.status).toBe(403);
   });
 
-  it("valida ID de 6 digitos y gestiona ciclo completo de usuario como Administrador", async () => {
+  it("valida ID de 6 digitos, duplicados de ID/correo y gestiona ciclo completo de usuario", async () => {
     const resInvalido = await request(app)
       .post("/api/usuarios")
       .set("Authorization", `Bearer ${tokenAdmin}`)
@@ -154,6 +154,30 @@ describe("1. Seguridad, Autenticacion y Usuarios", () => {
         rol: "Alumno",
       });
     expect(resCrear.status).toBe(201);
+
+    const resDupId = await request(app)
+      .post("/api/usuarios")
+      .set("Authorization", `Bearer ${tokenAdmin}`)
+      .send({
+        id_usuario: "940001",
+        nombre: "Otro Usuario",
+        correo: "otro.correo@edu.uaa.mx",
+        password: "ClaveSegura123",
+        rol: "Alumno",
+      });
+    expect(resDupId.status).toBe(409);
+
+    const resDupCorreo = await request(app)
+      .post("/api/usuarios")
+      .set("Authorization", `Bearer ${tokenAdmin}`)
+      .send({
+        id_usuario: "940002",
+        nombre: "Otro Usuario Correo",
+        correo: "NUEVO.PRUEBA@edu.uaa.mx",
+        password: "ClaveSegura123",
+        rol: "Alumno",
+      });
+    expect(resDupCorreo.status).toBe(409);
 
     const resListar = await request(app)
       .get("/api/usuarios")
@@ -360,5 +384,32 @@ describe("3. Flujo E2E: Prestamos, Mantenimientos y Reportes", () => {
       .get("/api/reportes/exportar?tipo=por-encargado&formato=pdf")
       .set("Authorization", `Bearer ${tokenAdmin}`);
     expect(resPdf.status).toBe(200);
+  });
+
+  it("valida eliminacion de cuentas de usuario y restricciones de integridad", async () => {
+    const delIdMal = await request(app)
+      .delete("/api/usuarios/abc")
+      .set("Authorization", `Bearer ${tokenAdmin}`);
+    expect(delIdMal.status).toBe(400);
+
+    const delPropio = await request(app)
+      .delete("/api/usuarios/910001")
+      .set("Authorization", `Bearer ${tokenAdmin}`);
+    expect(delPropio.status).toBe(400);
+
+    const del404 = await request(app)
+      .delete("/api/usuarios/999999")
+      .set("Authorization", `Bearer ${tokenAdmin}`);
+    expect(del404.status).toBe(404);
+
+    const delConHistorial = await request(app)
+      .delete("/api/usuarios/930001")
+      .set("Authorization", `Bearer ${tokenAdmin}`);
+    expect(delConHistorial.status).toBe(400);
+
+    const delOk = await request(app)
+      .delete("/api/usuarios/940001")
+      .set("Authorization", `Bearer ${tokenAdmin}`);
+    expect(delOk.status).toBe(200);
   });
 });
