@@ -23,24 +23,14 @@
 
         <div id="login-alert" class="alert"></div>
 
-        <form id="login-form" onsubmit="return false;">
+        <form id="login-form" novalidate onsubmit="return false;">
           <div class="form-group">
             <label for="correo">Correo electronico o ID</label>
-            <input
-              type="text"
-              id="correo"
-              required
-              placeholder="correo@edu.uaa.mx"
-            />
+            <input type="text" id="correo" required />
           </div>
           <div class="form-group">
             <label for="password">Contraseña</label>
-            <input
-              type="password"
-              id="password"
-              required
-              placeholder="Tu contraseña"
-            />
+            <input type="password" id="password" required />
           </div>
           <button
             type="button"

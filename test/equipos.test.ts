@@ -84,7 +84,7 @@ describe("Cobertura completa de Equipos, Health y Auth", () => {
     expect(bearerVacio.status).toBe(401);
   });
 
-  it("valida creacion de equipos, serie duplicada y serie nula", async () => {
+  it("valida creacion de equipos, nombre/serie duplicados y serie nula", async () => {
     const badBody = await request(app)
       .post("/api/equipos")
       .set("Authorization", `Bearer ${tokenEncargado}`)
@@ -114,6 +114,18 @@ describe("Cobertura completa de Equipos, Health y Auth", () => {
       });
     expect(ok1.status).toBe(201);
     idEq1 = ok1.body.id_equipo;
+
+    const dupNombre = await request(app)
+      .post("/api/equipos")
+      .set("Authorization", `Bearer ${tokenEncargado}`)
+      .send({
+        nombre: "osciloscopio digital tektronix",
+        numero_serie: "TEK-COV-999",
+        cantidad_total: 1,
+        id_categoria: idCategoria,
+        id_laboratorio: idLaboratorio,
+      });
+    expect(dupNombre.status).toBe(409);
 
     const dupSerie = await request(app)
       .post("/api/equipos")
@@ -181,7 +193,7 @@ describe("Cobertura completa de Equipos, Health y Auth", () => {
     expect(noExiste.status).toBe(404);
   });
 
-  it("valida actualizaciones de equipo, topes de disponibilidad y estados", async () => {
+  it("valida actualizaciones de equipo, duplicados, topes de disponibilidad y estados", async () => {
     const idMal = await request(app)
       .put("/api/equipos/abc")
       .set("Authorization", `Bearer ${tokenEncargado}`)
@@ -203,6 +215,17 @@ describe("Cobertura completa de Equipos, Health y Auth", () => {
         id_laboratorio: idLaboratorio,
       });
     expect(notFound.status).toBe(404);
+
+    const nombreAjeno = await request(app)
+      .put(`/api/equipos/${idEq2}`)
+      .set("Authorization", `Bearer ${tokenEncargado}`)
+      .send({
+        nombre: "Osciloscopio Digital Tektronix",
+        cantidad_total: 2,
+        id_categoria: idCategoria,
+        id_laboratorio: idLaboratorio,
+      });
+    expect(nombreAjeno.status).toBe(409);
 
     const serieAjena = await request(app)
       .put(`/api/equipos/${idEq2}`)
@@ -264,9 +287,40 @@ describe("Cobertura completa de Equipos, Health y Auth", () => {
         id_laboratorio: idLaboratorio,
       });
     expect(estadoBaja.status).toBe(200);
+
+    const sigueBaja = await request(app)
+      .put(`/api/equipos/${idEq2}`)
+      .set("Authorization", `Bearer ${tokenEncargado}`)
+      .send({
+        nombre: "Protoboard",
+        cantidad_total: 2,
+        estado: "Baja",
+        id_categoria: idCategoria,
+        id_laboratorio: idLaboratorio,
+      });
+    expect(sigueBaja.status).toBe(200);
+
+    const reactivarDisp = await request(app)
+      .put(`/api/equipos/${idEq2}`)
+      .set("Authorization", `Bearer ${tokenEncargado}`)
+      .send({
+        nombre: "Protoboard",
+        cantidad_total: 2,
+        estado: "Disponible",
+        id_categoria: idCategoria,
+        id_laboratorio: idLaboratorio,
+      });
+    expect(reactivarDisp.status).toBe(200);
+
+    const verReactivado = await request(app)
+      .get(`/api/equipos/${idEq2}`)
+      .set("Authorization", `Bearer ${tokenEncargado}`);
+    expect(verReactivado.status).toBe(200);
+    expect(verReactivado.body.estado).toBe("Disponible");
+    expect(verReactivado.body.cantidad_disponible).toBe(2);
   });
 
-  it("impide dar de baja equipo con prestamo aprobado y valida errores de baja", async () => {
+  it("impide dar de baja o eliminar equipo con prestamo y permite eliminar equipo sin historial", async () => {
     const bajaIdMal = await request(app)
       .patch("/api/equipos/abc/baja")
       .set("Authorization", `Bearer ${tokenEncargado}`);
@@ -299,5 +353,25 @@ describe("Cobertura completa de Equipos, Health y Auth", () => {
       .patch(`/api/equipos/${idEq1}/baja`)
       .set("Authorization", `Bearer ${tokenEncargado}`);
     expect(bajaBloqueada.status).toBe(400);
+
+    const delIdMal = await request(app)
+      .delete("/api/equipos/abc")
+      .set("Authorization", `Bearer ${tokenEncargado}`);
+    expect(delIdMal.status).toBe(400);
+
+    const del404 = await request(app)
+      .delete("/api/equipos/999999")
+      .set("Authorization", `Bearer ${tokenEncargado}`);
+    expect(del404.status).toBe(404);
+
+    const delConHistorial = await request(app)
+      .delete(`/api/equipos/${idEq1}`)
+      .set("Authorization", `Bearer ${tokenEncargado}`);
+    expect(delConHistorial.status).toBe(400);
+
+    const delOk = await request(app)
+      .delete(`/api/equipos/${idEq2}`)
+      .set("Authorization", `Bearer ${tokenEncargado}`);
+    expect(delOk.status).toBe(200);
   });
 });

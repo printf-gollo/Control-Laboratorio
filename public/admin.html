@@ -38,9 +38,9 @@
       <section id="tab-usuarios" class="tab-panel active">
         <div class="card">
           <h3>Registrar Nuevo Usuario</h3>
-          <form id="usuario-form" class="grid-form">
+          <form id="usuario-form" class="grid-form" novalidate>
             <div class="form-group">
-              <label for="usr-id">ID Universitario (6 digitos) *</label>
+              <label for="usr-id">ID Universitario (6 digitos)</label>
               <input
                 type="text"
                 id="usr-id"
@@ -49,39 +49,22 @@
                 minlength="6"
                 maxlength="6"
                 required
-                placeholder="Ej. 284512"
               />
             </div>
             <div class="form-group">
-              <label for="usr-nombre">Nombre completo *</label>
-              <input
-                type="text"
-                id="usr-nombre"
-                required
-                placeholder="Nombre y apellidos"
-              />
+              <label for="usr-nombre">Nombre completo</label>
+              <input type="text" id="usr-nombre" required />
             </div>
             <div class="form-group">
-              <label for="usr-correo">Correo electronico *</label>
-              <input
-                type="email"
-                id="usr-correo"
-                required
-                placeholder="usuario@edu.uaa.mx"
-              />
+              <label for="usr-correo">Correo electronico</label>
+              <input type="email" id="usr-correo" required />
             </div>
             <div class="form-group">
-              <label for="usr-password">Contraseña *</label>
-              <input
-                type="password"
-                id="usr-password"
-                minlength="6"
-                required
-                placeholder="Minimo 6 caracteres"
-              />
+              <label for="usr-password">Contraseña</label>
+              <input type="password" id="usr-password" minlength="6" required />
             </div>
             <div class="form-group">
-              <label for="usr-rol">Rol *</label>
+              <label for="usr-rol">Rol</label>
               <select id="usr-rol" required>
                 <option value="Alumno">Alumno</option>
                 <option value="Encargado">Encargado</option>
@@ -109,11 +92,7 @@
           >
             <h3 style="margin-bottom: 0">Usuarios Registrados</h3>
             <div style="width: 100%; max-width: 300px">
-              <input
-                type="text"
-                id="buscar-usuario"
-                placeholder="Buscar por ID o nombre..."
-              />
+              <input type="text" id="buscar-usuario" />
             </div>
           </div>
           <div class="table-responsive">
@@ -142,7 +121,12 @@
       <section id="tab-reportes" class="tab-panel">
         <div class="card">
           <h3>Generar y Exportar Reportes</h3>
-          <form id="reporte-form" class="grid-form" style="margin-bottom: 1rem">
+          <form
+            id="reporte-form"
+            class="grid-form"
+            style="margin-bottom: 1rem"
+            novalidate
+          >
             <div class="form-group">
               <label for="rep-tipo">Tipo de reporte</label>
               <select id="rep-tipo">

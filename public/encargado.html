@@ -45,6 +45,7 @@
             id="buscar-prestamos-form"
             class="grid-form"
             style="margin-bottom: 1rem"
+            novalidate
           >
             <div class="form-group">
               <label for="prestamo-usuario-id"
@@ -57,7 +58,6 @@
                 pattern="[1-9][0-9]{5}"
                 minlength="6"
                 maxlength="6"
-                placeholder="Todos o escribe ID de 6 digitos"
               />
             </div>
             <div class="form-group">
@@ -112,18 +112,18 @@
       <section id="tab-inventario" class="tab-panel">
         <div class="card">
           <h3 id="titulo-form-equipo">Registrar Nuevo Equipo</h3>
-          <form id="equipo-form" class="grid-form">
+          <form id="equipo-form" class="grid-form" novalidate>
             <input type="hidden" id="eq-id" />
             <div class="form-group">
-              <label for="eq-nombre">Nombre del equipo *</label>
+              <label for="eq-nombre">Nombre del equipo</label>
               <input type="text" id="eq-nombre" required />
             </div>
             <div class="form-group">
               <label for="eq-serie">Numero de serie / Modelo</label>
-              <input type="text" id="eq-serie" placeholder="Opcional" />
+              <input type="text" id="eq-serie" />
             </div>
             <div class="form-group">
-              <label for="eq-cantidad">Unidades totales *</label>
+              <label for="eq-cantidad">Unidades totales</label>
               <input
                 type="number"
                 id="eq-cantidad"
@@ -133,18 +133,17 @@
               />
             </div>
             <div class="form-group">
-              <label for="eq-categoria">Categoria *</label>
+              <label for="eq-categoria">Categoria</label>
               <select id="eq-categoria" required></select>
             </div>
             <div class="form-group">
-              <label for="eq-laboratorio">Laboratorio *</label>
+              <label for="eq-laboratorio">Laboratorio</label>
               <select id="eq-laboratorio" required></select>
             </div>
             <div class="form-group" id="grupo-eq-estado" style="display: none">
               <label for="eq-estado">Estado</label>
               <select id="eq-estado">
                 <option value="Disponible">Disponible</option>
-                <option value="En mantenimiento">En mantenimiento</option>
                 <option value="Baja">Baja</option>
               </select>
             </div>
@@ -170,6 +169,7 @@
             id="buscar-equipo-form"
             class="grid-form"
             style="margin-bottom: 1.25rem"
+            novalidate
           >
             <div class="form-group">
               <label for="inv-criterio">Buscar por</label>
@@ -179,13 +179,8 @@
               </select>
             </div>
             <div class="form-group">
-              <label for="inv-valor">Valor exacto *</label>
-              <input
-                type="text"
-                id="inv-valor"
-                required
-                placeholder="Ej. 1 o Osciloscopio Digital Tektronix TBS1052C"
-              />
+              <label for="inv-valor">Valor exacto</label>
+              <input type="text" id="inv-valor" required />
             </div>
             <div class="form-group acciones-cell">
               <button type="submit" class="btn btn-primary">Consultar</button>
@@ -210,19 +205,18 @@
         <div class="card">
           <h3>Enviar Equipo a Mantenimiento</h3>
 
-          <form id="mant-form" class="grid-form" style="margin-bottom: 0.75rem">
+          <form
+            id="mant-form"
+            class="grid-form"
+            style="margin-bottom: 0.75rem"
+            novalidate
+          >
             <div class="form-group">
-              <label for="mant-equipo-id">ID del equipo disponible *</label>
-              <input
-                type="number"
-                id="mant-equipo-id"
-                min="1"
-                required
-                placeholder="Selecciona abajo o escribe el ID"
-              />
+              <label for="mant-equipo-id">ID del equipo disponible</label>
+              <input type="number" id="mant-equipo-id" min="1" required />
             </div>
             <div class="form-group">
-              <label for="mant-cantidad">Unidades *</label>
+              <label for="mant-cantidad">Unidades</label>
               <input
                 type="number"
                 id="mant-cantidad"
@@ -232,13 +226,8 @@
               />
             </div>
             <div class="form-group">
-              <label for="mant-desc">Descripcion de falla o servicio *</label>
-              <input
-                type="text"
-                id="mant-desc"
-                required
-                placeholder="Ej. Calibracion anual o cambio de fusible"
-              />
+              <label for="mant-desc">Descripcion de falla o servicio</label>
+              <input type="text" id="mant-desc" required />
             </div>
             <div class="form-group">
               <button type="submit" class="btn btn-warning btn-block">
@@ -264,14 +253,11 @@
             id="filtrar-equipos-mant-form"
             class="grid-form"
             style="margin-bottom: 1rem"
+            novalidate
           >
             <div class="form-group">
               <label for="mant-filtro-nombre">Nombre o No. Serie</label>
-              <input
-                type="text"
-                id="mant-filtro-nombre"
-                placeholder="Ej. Osciloscopio, Fluke..."
-              />
+              <input type="text" id="mant-filtro-nombre" />
             </div>
             <div class="form-group">
               <label for="mant-filtro-lab">Laboratorio</label>
@@ -332,6 +318,7 @@
             id="buscar-mant-form"
             class="grid-form"
             style="margin-bottom: 0.75rem"
+            novalidate
           >
             <div class="form-group">
               <label for="mant-criterio">Buscar por</label>
@@ -341,13 +328,8 @@
               </select>
             </div>
             <div class="form-group">
-              <label for="mant-valor">Termino de busqueda *</label>
-              <input
-                type="text"
-                id="mant-valor"
-                required
-                placeholder="Ej. 1 o Multimetro"
-              />
+              <label for="mant-valor">Termino de busqueda</label>
+              <input type="text" id="mant-valor" required />
             </div>
             <div class="form-group acciones-cell">
               <button type="submit" class="btn btn-primary">Buscar</button>
@@ -398,7 +380,7 @@
         <!-- REPORTES DE MANTENIMIENTO -->
         <div class="card">
           <h3>Reportes de Mantenimiento</h3>
-          <form id="reportes-mant-form" class="grid-form">
+          <form id="reportes-mant-form" class="grid-form" novalidate>
             <div class="form-group">
               <label for="rep-mant-tipo">Tipo de reporte</label>
               <select id="rep-mant-tipo">
@@ -443,7 +425,7 @@
         >
           Accion
         </h3>
-        <form id="modal-form">
+        <form id="modal-form" novalidate>
           <div id="modal-contenido"></div>
           <div class="modal-actions">
             <button

@@ -23,19 +23,17 @@ export const listarUsuarios = async (
   }
 };
 
-// POST /api/usuarios - Crear usuario (Alumno, Encargado o Administrador) con ID unico de 6 digitos
+// POST /api/usuarios - Crear usuario (Alumno, Encargado o Administrador) con ID y correo unicos
 export const crearUsuario = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const errores = validationResult(req);
   if (!errores.isEmpty()) {
-    res
-      .status(400)
-      .json({
-        mensaje: "Datos de usuario invalidos.",
-        errores: errores.array(),
-      });
+    res.status(400).json({
+      mensaje: "Datos de usuario invalidos.",
+      errores: errores.array(),
+    });
     return;
   }
 
@@ -57,6 +55,7 @@ export const crearUsuario = async (
   }
 
   const idNumerico = Number(idTexto);
+  const correoLimpio = correo.trim().toLowerCase();
 
   try {
     const [existeId] = await pool.execute<RowDataPacket[]>(
@@ -64,17 +63,15 @@ export const crearUsuario = async (
       [idNumerico],
     );
     if (existeId.length > 0) {
-      res
-        .status(409)
-        .json({
-          mensaje: "Ya existe un usuario registrado con ese ID de 6 digitos.",
-        });
+      res.status(409).json({
+        mensaje: "Ya existe un usuario registrado con ese ID de 6 digitos.",
+      });
       return;
     }
 
     const [existeCorreo] = await pool.execute<RowDataPacket[]>(
-      "SELECT id_usuario FROM USUARIO WHERE correo = ?",
-      [correo.trim()],
+      "SELECT id_usuario FROM USUARIO WHERE LOWER(correo) = LOWER(?)",
+      [correoLimpio],
     );
     if (existeCorreo.length > 0) {
       res
@@ -97,7 +94,7 @@ export const crearUsuario = async (
     await pool.execute<ResultSetHeader>(
       `INSERT INTO USUARIO (id_usuario, nombre, correo, password_hash, id_rol, activo)
        VALUES (?, ?, ?, ?, ?, 1)`,
-      [idNumerico, nombre.trim(), correo.trim(), hash, rolRow.id_rol],
+      [idNumerico, nombre.trim(), correoLimpio, hash, rolRow.id_rol],
     );
 
     res.status(201).json({
@@ -188,5 +185,49 @@ export const cambiarEstadoUsuario = async (
     res
       .status(500)
       .json({ mensaje: "Error interno al cambiar estado del usuario." });
+  }
+};
+
+// DELETE /api/usuarios/:id - Eliminar cuenta de usuario
+export const eliminarUsuario = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ mensaje: "ID de usuario invalido." });
+    return;
+  }
+
+  if (Number(req.user?.id_usuario) === id) {
+    res
+      .status(400)
+      .json({ mensaje: "No puedes eliminar tu propia cuenta en sesion." });
+    return;
+  }
+
+  try {
+    const [result] = await pool.execute<ResultSetHeader>(
+      "DELETE FROM USUARIO WHERE id_usuario = ?",
+      [id],
+    );
+
+    if (result.affectedRows === 0) {
+      res.status(404).json({ mensaje: "Usuario no encontrado." });
+      return;
+    }
+
+    res.json({ mensaje: "Usuario eliminado correctamente." });
+  } catch (error: unknown) {
+    const err = error as { errno?: number; code?: string };
+    if (err.errno === 1451 || err.code === "ER_ROW_IS_REFERENCED_2") {
+      res.status(400).json({
+        mensaje:
+          "No se puede eliminar la cuenta porque tiene prestamos o registros asociados. Desactivala en su lugar.",
+      });
+      return;
+    }
+    console.error("Error al eliminar usuario:", error);
+    res.status(500).json({ mensaje: "Error interno al eliminar el usuario." });
   }
 };

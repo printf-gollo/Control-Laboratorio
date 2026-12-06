@@ -27,12 +27,10 @@ const getJwtSecret = (): string => {
 export const login = async (req: Request, res: Response): Promise<void> => {
   const errores = validationResult(req);
   if (!errores.isEmpty()) {
-    res
-      .status(400)
-      .json({
-        mensaje: "Datos de acceso invalidos.",
-        errores: errores.array(),
-      });
+    res.status(400).json({
+      mensaje: "Datos de acceso invalidos.",
+      errores: errores.array(),
+    });
     return;
   }
 
@@ -56,12 +54,10 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     }
 
     if (usuario.activo === 0) {
-      res
-        .status(403)
-        .json({
-          mensaje:
-            "Tu cuenta se encuentra desactivada. Contacta al administrador.",
-        });
+      res.status(403).json({
+        mensaje:
+          "Tu cuenta se encuentra desactivada. Contacta al administrador.",
+      });
       return;
     }
 
