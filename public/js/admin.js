@@ -37,7 +37,7 @@ async function inicializar() {
     .addEventListener("input", renderizarUsuarios);
   document
     .getElementById("tabla-usuarios")
-    .addEventListener("click", toggleEstadoUsuario);
+    .addEventListener("click", manejarAccionUsuario);
 }
 
 function configurarTabs() {
@@ -94,12 +94,15 @@ function renderizarUsuarios() {
           <td>${escapeHTML(u.correo)}</td>
           <td><span class="badge badge-info">${escapeHTML(u.rol)}</span></td>
           <td>${u.activo ? badgeEstado("Disponible").replace("Disponible", "Activo") : badgeEstado("Baja").replace("Baja", "Inactivo")}</td>
-          <td>
+          <td class="acciones-cell">
             ${
               esMismo
                 ? '<span class="text-muted">Sesion actual</span>'
                 : `<button class="btn ${u.activo ? "btn-danger" : "btn-success"} btn-sm" data-toggle-id="${u.id_usuario}" data-activo="${u.activo ? 1 : 0}">
                     ${u.activo ? "Desactivar" : "Activar"}
+                   </button>
+                   <button class="btn btn-danger btn-sm" style="background:#7f1d1d;" data-delete-id="${u.id_usuario}" data-delete-nombre="${escapeHTML(u.nombre)}">
+                    Eliminar
                    </button>`
             }
           </td>
@@ -113,7 +116,10 @@ async function crearUsuario(e) {
   e.preventDefault();
   const id_usuario = document.getElementById("usr-id").value.trim();
   const nombre = document.getElementById("usr-nombre").value.trim();
-  const correo = document.getElementById("usr-correo").value.trim();
+  const correo = document
+    .getElementById("usr-correo")
+    .value.trim()
+    .toLowerCase();
   const password = document.getElementById("usr-password").value;
   const rol = document.getElementById("usr-rol").value;
 
@@ -121,6 +127,24 @@ async function crearUsuario(e) {
     mostrarAlerta(
       "global-alert",
       "El ID universitario debe tener exactamente 6 digitos numericos (sin iniciar en 0).",
+      "error",
+    );
+    return;
+  }
+
+  if (listaUsuarios.some((u) => String(u.id_usuario) === id_usuario)) {
+    mostrarAlerta(
+      "global-alert",
+      "Ya existe una cuenta registrada con ese ID universitario.",
+      "error",
+    );
+    return;
+  }
+
+  if (listaUsuarios.some((u) => u.correo.trim().toLowerCase() === correo)) {
+    mostrarAlerta(
+      "global-alert",
+      "Ya existe una cuenta registrada con ese correo electronico.",
       "error",
     );
     return;
@@ -143,20 +167,45 @@ async function crearUsuario(e) {
   }
 }
 
-async function toggleEstadoUsuario(e) {
-  const btn = e.target.closest("button[data-toggle-id]");
-  if (!btn) return;
-  const id = Number(btn.dataset.toggleId);
-  const activoActual = Number(btn.dataset.activo) === 1;
+async function manejarAccionUsuario(e) {
+  const btnToggle = e.target.closest("button[data-toggle-id]");
+  if (btnToggle) {
+    const id = Number(btnToggle.dataset.toggleId);
+    const activoActual = Number(btnToggle.dataset.activo) === 1;
 
-  try {
-    const resp = await apiFetch(`/usuarios/${id}/estado`, {
-      method: "PATCH",
-      body: JSON.stringify({ activo: !activoActual }),
-    });
-    mostrarAlerta("global-alert", resp.mensaje, "success");
-    await cargarUsuarios();
-  } catch (error) {
-    mostrarAlerta("global-alert", error.message, "error");
+    try {
+      const resp = await apiFetch(`/usuarios/${id}/estado`, {
+        method: "PATCH",
+        body: JSON.stringify({ activo: !activoActual }),
+      });
+      mostrarAlerta("global-alert", resp.mensaje, "success");
+      await cargarUsuarios();
+    } catch (error) {
+      mostrarAlerta("global-alert", error.message, "error");
+    }
+    return;
+  }
+
+  const btnDelete = e.target.closest("button[data-delete-id]");
+  if (btnDelete) {
+    const id = Number(btnDelete.dataset.deleteId);
+    const nombre = btnDelete.dataset.deleteNombre || id;
+    if (
+      !confirm(
+        `¿Seguro que deseas eliminar permanentemente la cuenta de "${nombre}" (ID: ${id})?`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const resp = await apiFetch(`/usuarios/${id}`, {
+        method: "DELETE",
+      });
+      mostrarAlerta("global-alert", resp.mensaje, "success");
+      await cargarUsuarios();
+    } catch (error) {
+      mostrarAlerta("global-alert", error.message, "error");
+    }
   }
 }

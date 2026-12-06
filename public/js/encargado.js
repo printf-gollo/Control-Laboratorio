@@ -455,7 +455,7 @@ function renderizarInventarioPorLaboratorio(equipos) {
             <td>${badgeEstado(eq.estado)}</td>
             <td class="acciones-cell">
               <button class="btn btn-secondary btn-sm" data-edit-eq="${eq.id_equipo}">Editar</button>
-              ${eq.estado !== "Baja" ? `<button class="btn btn-danger btn-sm" data-baja-eq="${eq.id_equipo}">Baja</button>` : ""}
+              <button class="btn btn-danger btn-sm" style="background:#7f1d1d;" data-delete-eq="${eq.id_equipo}" data-delete-nombre="${escapeHTML(eq.nombre)}">Eliminar</button>
             </td>
           </tr>`,
         )
@@ -532,8 +532,25 @@ async function refrescarInventarioActual() {
 async function guardarEquipo(e) {
   e.preventDefault();
   const id = document.getElementById("eq-id").value;
+  const nombreLimpio = document.getElementById("eq-nombre").value.trim();
+
+  if (
+    listaEquiposCache.some(
+      (eq) =>
+        eq.nombre.trim().toLowerCase() === nombreLimpio.toLowerCase() &&
+        String(eq.id_equipo) !== String(id),
+    )
+  ) {
+    mostrarAlerta(
+      "global-alert",
+      "Ya existe un equipo registrado con ese nombre.",
+      "error",
+    );
+    return;
+  }
+
   const payload = {
-    nombre: document.getElementById("eq-nombre").value.trim(),
+    nombre: nombreLimpio,
     numero_serie: document.getElementById("eq-serie").value.trim(),
     cantidad_total: Number(document.getElementById("eq-cantidad").value),
     id_categoria: Number(document.getElementById("eq-categoria").value),
@@ -585,18 +602,31 @@ async function manejarClickInventario(e) {
     document.getElementById("eq-cantidad").value = eq.cantidad_total;
     document.getElementById("eq-categoria").value = eq.id_categoria;
     document.getElementById("eq-laboratorio").value = eq.id_laboratorio;
-    document.getElementById("eq-estado").value = eq.estado;
+    document.getElementById("eq-estado").value =
+      eq.estado === "Baja" ? "Baja" : "Disponible";
     document.getElementById("grupo-eq-estado").style.display = "flex";
     document.getElementById("btn-cancelar-equipo").style.display =
       "inline-flex";
+    document
+      .getElementById("equipo-form")
+      .scrollIntoView({ behavior: "smooth", block: "nearest" });
     return;
   }
 
-  const btnBaja = e.target.closest("button[data-baja-eq]");
-  if (btnBaja) {
-    const id = Number(btnBaja.dataset.bajaEq);
+  const btnDelete = e.target.closest("button[data-delete-eq]");
+  if (btnDelete) {
+    const id = Number(btnDelete.dataset.deleteEq);
+    const nombre = btnDelete.dataset.deleteNombre || `#${id}`;
+    if (
+      !confirm(
+        `¿Seguro que deseas eliminar permanentemente el equipo "${nombre}" (ID: #${id})?`,
+      )
+    ) {
+      return;
+    }
+
     try {
-      const resp = await apiFetch(`/equipos/${id}/baja`, { method: "PATCH" });
+      const resp = await apiFetch(`/equipos/${id}`, { method: "DELETE" });
       mostrarAlerta("global-alert", resp.mensaje, "success");
       await Promise.all([
         refrescarInventarioActual(),
