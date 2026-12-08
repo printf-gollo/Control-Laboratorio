@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
-import { validationResult } from "express-validator";
 import { pool } from "../db";
+import { ESTADOS_EQUIPO } from "../config/constants";
 
 interface EquipoRow extends RowDataPacket {
   id_equipo: number;
@@ -17,7 +17,7 @@ interface EquipoRow extends RowDataPacket {
   laboratorio_ubicacion: string | null;
 }
 
-// GET /api/equipos - Consultar catálogo e inventario con filtros o búsqueda exacta
+// GET /api/equipos
 export const listarEquipos = async (
   req: Request,
   res: Response,
@@ -29,13 +29,8 @@ export const listarEquipos = async (
   const parametros: (string | number)[] = [];
 
   if (typeof id_equipo === "string" && id_equipo.trim() !== "") {
-    const eqId = Number(id_equipo);
-    if (!Number.isInteger(eqId) || eqId <= 0) {
-      res.status(400).json({ mensaje: "El ID del equipo debe ser numérico." });
-      return;
-    }
     condiciones.push("e.id_equipo = ?");
-    parametros.push(eqId);
+    parametros.push(Number(id_equipo));
   }
 
   if (typeof nombre === "string" && nombre.trim() !== "") {
@@ -50,32 +45,19 @@ export const listarEquipos = async (
   }
 
   if (typeof id_categoria === "string" && id_categoria.trim() !== "") {
-    const catId = Number(id_categoria);
-    if (!Number.isInteger(catId)) {
-      res
-        .status(400)
-        .json({ mensaje: "El parámetro id_categoria debe ser numérico." });
-      return;
-    }
     condiciones.push("e.id_categoria = ?");
-    parametros.push(catId);
+    parametros.push(Number(id_categoria));
   }
 
   if (typeof id_laboratorio === "string" && id_laboratorio.trim() !== "") {
-    const labId = Number(id_laboratorio);
-    if (!Number.isInteger(labId)) {
-      res
-        .status(400)
-        .json({ mensaje: "El parámetro id_laboratorio debe ser numérico." });
-      return;
-    }
     condiciones.push("e.id_laboratorio = ?");
-    parametros.push(labId);
+    parametros.push(Number(id_laboratorio));
   }
 
   if (typeof estado === "string" && estado.trim() !== "") {
-    if (estado.trim() === "Disponible") {
-      condiciones.push("e.estado = 'Disponible' AND e.cantidad_disponible > 0");
+    if (estado.trim() === ESTADOS_EQUIPO.DISPONIBLE) {
+      condiciones.push("e.estado = ? AND e.cantidad_disponible > 0");
+      parametros.push(ESTADOS_EQUIPO.DISPONIBLE);
     } else {
       condiciones.push("e.estado = ?");
       parametros.push(estado.trim());
@@ -107,16 +89,12 @@ export const listarEquipos = async (
   }
 };
 
-// GET /api/equipos/:id - Detalle de un equipo
+// GET /api/equipos/:id
 export const obtenerEquipoPorId = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ mensaje: "ID de equipo inválido." });
-    return;
-  }
 
   try {
     const [rows] = await pool.execute<EquipoRow[]>(
@@ -142,20 +120,11 @@ export const obtenerEquipoPorId = async (
   }
 };
 
-// POST /api/equipos - Registrar nuevo equipo validando nombre y serie únicos
+// POST /api/equipos
 export const crearEquipo = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const errores = validationResult(req);
-  if (!errores.isEmpty()) {
-    res.status(400).json({
-      mensaje: "Datos de equipo inválidos.",
-      errores: errores.array(),
-    });
-    return;
-  }
-
   const { nombre, numero_serie, cantidad_total, id_categoria, id_laboratorio } =
     req.body;
   const nombreLimpio = String(nombre).trim();
@@ -165,13 +134,6 @@ export const crearEquipo = async (
       : null;
   const totalUnidades =
     cantidad_total !== undefined ? Number(cantidad_total) : 1;
-
-  if (!Number.isInteger(totalUnidades) || totalUnidades < 1) {
-    res
-      .status(400)
-      .json({ mensaje: "La cantidad total de unidades debe ser al menos 1." });
-    return;
-  }
 
   try {
     const [existeNombre] = await pool.execute<RowDataPacket[]>(
@@ -200,12 +162,13 @@ export const crearEquipo = async (
 
     const [result] = await pool.execute<ResultSetHeader>(
       `INSERT INTO EQUIPO (nombre, numero_serie, cantidad_total, cantidad_disponible, estado, id_categoria, id_laboratorio)
-       VALUES (?, ?, ?, ?, 'Disponible', ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         nombreLimpio,
         serieLimpia,
         totalUnidades,
         totalUnidades,
+        ESTADOS_EQUIPO.DISPONIBLE,
         id_categoria,
         id_laboratorio,
       ],
@@ -221,26 +184,12 @@ export const crearEquipo = async (
   }
 };
 
-// PUT /api/equipos/:id - Actualizar equipo y sus unidades
+// PUT /api/equipos/:id
 export const actualizarEquipo = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const errores = validationResult(req);
-  if (!errores.isEmpty()) {
-    res.status(400).json({
-      mensaje: "Datos de actualización inválidos.",
-      errores: errores.array(),
-    });
-    return;
-  }
-
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ mensaje: "ID de equipo inválido." });
-    return;
-  }
-
   const {
     nombre,
     numero_serie,
@@ -295,12 +244,6 @@ export const actualizarEquipo = async (
       cantidad_total !== undefined
         ? Number(cantidad_total)
         : Number(actual.cantidad_total);
-    if (!Number.isInteger(nuevoTotal) || nuevoTotal < 1) {
-      res.status(400).json({
-        mensaje: "La cantidad total debe ser un entero mayor o igual a 1.",
-      });
-      return;
-    }
 
     let nuevoEstado = estado || actual.estado;
     const diferenciaTotal = nuevoTotal - Number(actual.cantidad_total);
@@ -310,8 +253,8 @@ export const actualizarEquipo = async (
         : Math.max(0, Number(actual.cantidad_disponible) + diferenciaTotal);
 
     if (
-      actual.estado === "Baja" &&
-      nuevoEstado !== "Baja" &&
+      actual.estado === ESTADOS_EQUIPO.BAJA &&
+      nuevoEstado !== ESTADOS_EQUIPO.BAJA &&
       cantidad_disponible === undefined
     ) {
       const [prestadasRows] = await pool.execute<RowDataPacket[]>(
@@ -336,12 +279,18 @@ export const actualizarEquipo = async (
       nuevaDisponible = nuevoTotal;
     }
 
-    if (nuevoEstado === "Baja") {
+    if (nuevoEstado === ESTADOS_EQUIPO.BAJA) {
       nuevaDisponible = 0;
-    } else if (nuevaDisponible > 0 && nuevoEstado !== "En mantenimiento") {
-      nuevoEstado = "Disponible";
-    } else if (nuevaDisponible === 0 && nuevoEstado === "Disponible") {
-      nuevoEstado = "Prestado";
+    } else if (
+      nuevaDisponible > 0 &&
+      nuevoEstado !== ESTADOS_EQUIPO.MANTENIMIENTO
+    ) {
+      nuevoEstado = ESTADOS_EQUIPO.DISPONIBLE;
+    } else if (
+      nuevaDisponible === 0 &&
+      nuevoEstado === ESTADOS_EQUIPO.DISPONIBLE
+    ) {
+      nuevoEstado = ESTADOS_EQUIPO.PRESTADO;
     }
 
     await pool.execute(
@@ -368,16 +317,12 @@ export const actualizarEquipo = async (
   }
 };
 
-// PATCH /api/equipos/:id/baja - Baja lógica del equipo
+// PATCH /api/equipos/:id/baja
 export const darDeBajaEquipo = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ mensaje: "ID de equipo inválido." });
-    return;
-  }
 
   try {
     const [activos] = await pool.execute<RowDataPacket[]>(
@@ -397,8 +342,8 @@ export const darDeBajaEquipo = async (
     }
 
     const [result] = await pool.execute<ResultSetHeader>(
-      "UPDATE EQUIPO SET estado = 'Baja', cantidad_disponible = 0 WHERE id_equipo = ?",
-      [id],
+      "UPDATE EQUIPO SET estado = ?, cantidad_disponible = 0 WHERE id_equipo = ?",
+      [ESTADOS_EQUIPO.BAJA, id],
     );
 
     if (result.affectedRows === 0) {
@@ -415,16 +360,12 @@ export const darDeBajaEquipo = async (
   }
 };
 
-// DELETE /api/equipos/:id - Eliminar dispositivo del inventario
+// DELETE /api/equipos/:id
 export const eliminarEquipo = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ mensaje: "ID de equipo inválido." });
-    return;
-  }
 
   try {
     const [result] = await pool.execute<ResultSetHeader>(

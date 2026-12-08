@@ -1,10 +1,9 @@
 import { Request, Response } from "express";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
-import { validationResult } from "express-validator";
 import bcrypt from "bcryptjs";
 import { pool } from "../db";
 
-// GET /api/usuarios - Listar todos los usuarios
+// GET /api/usuarios
 export const listarUsuarios = async (
   _req: Request,
   res: Response,
@@ -23,20 +22,11 @@ export const listarUsuarios = async (
   }
 };
 
-// POST /api/usuarios - Crear usuario (Alumno, Encargado o Administrador) con ID y correo unicos
+// POST /api/usuarios
 export const crearUsuario = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const errores = validationResult(req);
-  if (!errores.isEmpty()) {
-    res.status(400).json({
-      mensaje: "Datos de usuario invalidos.",
-      errores: errores.array(),
-    });
-    return;
-  }
-
   const { id_usuario, nombre, correo, password, rol } = req.body as {
     id_usuario: string | number;
     nombre: string;
@@ -45,16 +35,7 @@ export const crearUsuario = async (
     rol: string;
   };
 
-  const idTexto = String(id_usuario).trim();
-  if (!/^[1-9]\d{5}$/.test(idTexto)) {
-    res.status(400).json({
-      mensaje:
-        "El ID universitario debe contener exactamente 6 digitos numericos (sin iniciar en 0).",
-    });
-    return;
-  }
-
-  const idNumerico = Number(idTexto);
+  const idNumerico = Number(String(id_usuario).trim());
   const correoLimpio = correo.trim().toLowerCase();
 
   try {
@@ -107,23 +88,13 @@ export const crearUsuario = async (
   }
 };
 
-// PATCH /api/usuarios/:id/rol - Cambiar rol de usuario
+// PATCH /api/usuarios/:id/rol
 export const cambiarRolUsuario = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const id = Number(req.params.id);
-  const { rol } = req.body as { rol?: string };
-
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ mensaje: "ID de usuario invalido." });
-    return;
-  }
-
-  if (!rol || !["Alumno", "Encargado", "Administrador"].includes(rol)) {
-    res.status(400).json({ mensaje: "Rol invalido." });
-    return;
-  }
+  const { rol } = req.body as { rol: string };
 
   try {
     const [rolRows] = await pool.execute<RowDataPacket[]>(
@@ -153,18 +124,13 @@ export const cambiarRolUsuario = async (
   }
 };
 
-// PATCH /api/usuarios/:id/estado - Activar o desactivar cuenta
+// PATCH /api/usuarios/:id/estado
 export const cambiarEstadoUsuario = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const id = Number(req.params.id);
-  const { activo } = req.body as { activo?: boolean };
-
-  if (!Number.isInteger(id) || id <= 0 || typeof activo !== "boolean") {
-    res.status(400).json({ mensaje: "Parametros invalidos." });
-    return;
-  }
+  const { activo } = req.body as { activo: boolean };
 
   try {
     const [result] = await pool.execute<ResultSetHeader>(
@@ -188,16 +154,12 @@ export const cambiarEstadoUsuario = async (
   }
 };
 
-// DELETE /api/usuarios/:id - Eliminar cuenta de usuario
+// DELETE /api/usuarios/:id
 export const eliminarUsuario = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ mensaje: "ID de usuario invalido." });
-    return;
-  }
 
   if (Number(req.user?.id_usuario) === id) {
     res

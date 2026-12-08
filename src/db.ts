@@ -1,21 +1,21 @@
 import mysql from "mysql2/promise";
+import { env } from "./config/env";
 
 export const pool = mysql.createPool({
-  host: "localhost",
-  user: "root",
-  password: "root",
-  database: "prestamos_db",
-  port: 3306,
+  host: env.db.host,
+  user: env.db.user,
+  password: env.db.password,
+  database: env.db.database,
+  port: env.db.port,
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
 });
 
-// probar la conexion al arrancar el servidor
 export const testDatabaseConnection = async () => {
   try {
     const connection = await pool.getConnection();
-    console.log("Conexion exitosa a la base de datos prestamos_db!");
+    console.log(`Conexion exitosa a la base de datos ${env.db.database}!`);
     connection.release();
   } catch (error) {
     console.error("Error al conectar con la base de datos:", error);

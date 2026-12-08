@@ -1,9 +1,10 @@
 import { Request, Response } from "express";
 import { RowDataPacket } from "mysql2";
-import { validationResult } from "express-validator";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { pool } from "../db";
+import { getJwtSecret, getJwtExpiresIn } from "../config/env";
+import { RolUsuario } from "../config/constants";
 
 interface UsuarioAuthRow extends RowDataPacket {
   id_usuario: number;
@@ -11,30 +12,11 @@ interface UsuarioAuthRow extends RowDataPacket {
   correo: string;
   password_hash: string;
   activo?: number;
-  rol: "Alumno" | "Encargado" | "Administrador";
+  rol: RolUsuario;
 }
 
-const getJwtSecret = (): string => {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    throw new Error(
-      "JWT_SECRET no esta configurado en las variables de entorno.",
-    );
-  }
-  return secret;
-};
-
 export const login = async (req: Request, res: Response): Promise<void> => {
-  const errores = validationResult(req);
-  if (!errores.isEmpty()) {
-    res.status(400).json({
-      mensaje: "Datos de acceso invalidos.",
-      errores: errores.array(),
-    });
-    return;
-  }
-
-  const identificador = String(req.body.correo || "").trim();
+  const identificador = String(req.body.correo).trim();
   const { password } = req.body as { password: string };
   const esIdNumerico = /^\d{6}$/.test(identificador);
 
@@ -78,7 +60,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         rol: usuario.rol,
       },
       getJwtSecret(),
-      { expiresIn: "8h" },
+      { expiresIn: getJwtExpiresIn() },
     );
 
     res.json({

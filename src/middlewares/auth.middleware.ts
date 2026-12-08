@@ -1,7 +1,9 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { getJwtSecret } from "../config/env";
+import { RolUsuario } from "../config/constants";
 
-export type RolUsuario = "Alumno" | "Encargado" | "Administrador";
+export type { RolUsuario };
 
 export interface UsuarioTokenPayload {
   id_usuario: number;
@@ -17,10 +19,6 @@ declare global {
     }
   }
 }
-
-const getJwtSecret = (): string => {
-  return process.env.JWT_SECRET || "clave_secreta_desarrollo_uaa";
-};
 
 export const verificarToken = (
   req: Request,

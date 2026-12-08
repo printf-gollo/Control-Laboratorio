@@ -1,18 +1,29 @@
 import { Router } from "express";
-import { body } from "express-validator";
+import { body, param, query } from "express-validator";
 import {
   listarMantenimientos,
   registrarMantenimiento,
   cerrarMantenimiento,
 } from "../controllers/mantenimiento.controller";
 import { verificarToken, permitirRoles } from "../middlewares/auth.middleware";
+import { validarCampos } from "../middlewares/validarCampos.middleware";
+import { ROLES } from "../config/constants";
 
 const router = Router();
 
-// Gestion de mantenimientos (CU09 - Encargado y Administrador)
-router.use(verificarToken, permitirRoles("Encargado", "Administrador"));
+router.use(verificarToken, permitirRoles(ROLES.ENCARGADO, ROLES.ADMINISTRADOR));
 
-router.get("/", listarMantenimientos);
+router.get(
+  "/",
+  [
+    query("id_mantenimiento")
+      .if(query("id_mantenimiento").notEmpty())
+      .isInt({ min: 1 })
+      .withMessage("El ID de mantenimiento debe ser numérico."),
+    validarCampos,
+  ],
+  listarMantenimientos,
+);
 
 router.post(
   "/",
@@ -20,14 +31,28 @@ router.post(
     body("id_equipo")
       .isInt({ min: 1 })
       .withMessage("Selecciona un equipo valido"),
+    body("cantidad")
+      .optional()
+      .isInt({ min: 1 })
+      .withMessage(
+        "La cantidad de unidades a mantenimiento debe ser al menos 1.",
+      ),
     body("descripcion")
       .trim()
       .notEmpty()
       .withMessage("La descripcion del mantenimiento es obligatoria"),
+    validarCampos,
   ],
   registrarMantenimiento,
 );
 
-router.patch("/:id/cerrar", cerrarMantenimiento);
+router.patch(
+  "/:id/cerrar",
+  [
+    param("id").isInt({ min: 1 }).withMessage("ID de mantenimiento inválido."),
+    validarCampos,
+  ],
+  cerrarMantenimiento,
+);
 
 export default router;

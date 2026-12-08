@@ -1,9 +1,9 @@
 import { Request, Response } from "express";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
-import { validationResult } from "express-validator";
 import { pool } from "../db";
+import { ESTADOS_EQUIPO } from "../config/constants";
 
-// GET /api/mantenimiento - Buscar mantenimientos por ID o nombre de equipo
+// GET /api/mantenimiento
 export const listarMantenimientos = async (
   req: Request,
   res: Response,
@@ -18,15 +18,8 @@ export const listarMantenimientos = async (
   }
 
   if (typeof id_mantenimiento === "string" && id_mantenimiento.trim() !== "") {
-    const mantId = Number(id_mantenimiento);
-    if (!Number.isInteger(mantId) || mantId <= 0) {
-      res
-        .status(400)
-        .json({ mensaje: "El ID de mantenimiento debe ser numérico." });
-      return;
-    }
     condiciones.push("m.id_mantenimiento = ?");
-    parametros.push(mantId);
+    parametros.push(Number(id_mantenimiento));
   }
 
   if (typeof nombre_equipo === "string" && nombre_equipo.trim() !== "") {
@@ -59,33 +52,13 @@ export const listarMantenimientos = async (
   }
 };
 
-// POST /api/mantenimiento - Registrar nuevo mantenimiento por unidades disponibles
+// POST /api/mantenimiento
 export const registrarMantenimiento = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const errores = validationResult(req);
-  if (!errores.isEmpty()) {
-    res
-      .status(400)
-      .json({
-        mensaje: "Datos de mantenimiento inválidos.",
-        errores: errores.array(),
-      });
-    return;
-  }
-
   const { id_equipo, cantidad, descripcion } = req.body;
   const cantMant = cantidad !== undefined ? Number(cantidad) : 1;
-
-  if (!Number.isInteger(cantMant) || cantMant < 1) {
-    res
-      .status(400)
-      .json({
-        mensaje: "La cantidad de unidades a mantenimiento debe ser al menos 1.",
-      });
-    return;
-  }
 
   const connection = await pool.getConnection();
 
@@ -104,13 +77,11 @@ export const registrarMantenimiento = async (
       return;
     }
 
-    if (equipo.estado === "Baja") {
+    if (equipo.estado === ESTADOS_EQUIPO.BAJA) {
       await connection.rollback();
-      res
-        .status(400)
-        .json({
-          mensaje: "No se puede enviar a mantenimiento un equipo dado de baja.",
-        });
+      res.status(400).json({
+        mensaje: "No se puede enviar a mantenimiento un equipo dado de baja.",
+      });
       return;
     }
 
@@ -126,12 +97,14 @@ export const registrarMantenimiento = async (
     const [result] = await connection.execute<ResultSetHeader>(
       `INSERT INTO MANTENIMIENTO (id_equipo, id_responsable, cantidad, fecha_inicio, descripcion)
        VALUES (?, ?, ?, CURDATE(), ?)`,
-      [id_equipo, req.user?.id_usuario || 1, cantMant, descripcion.trim()],
+      [id_equipo, req.user!.id_usuario, cantMant, descripcion.trim()],
     );
 
     const nuevaDisponible = dispActual - cantMant;
     const nuevoEstado =
-      nuevaDisponible === 0 ? "En mantenimiento" : "Disponible";
+      nuevaDisponible === 0
+        ? ESTADOS_EQUIPO.MANTENIMIENTO
+        : ESTADOS_EQUIPO.DISPONIBLE;
 
     await connection.execute(
       "UPDATE EQUIPO SET cantidad_disponible = ?, estado = ? WHERE id_equipo = ?",
@@ -154,17 +127,12 @@ export const registrarMantenimiento = async (
   }
 };
 
-// PATCH /api/mantenimiento/:id/cerrar - Cerrar mantenimiento y reintegrar unidades disponibles
+// PATCH /api/mantenimiento/:id/cerrar
 export const cerrarMantenimiento = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const idMant = Number(req.params.id);
-  if (!Number.isInteger(idMant)) {
-    res.status(400).json({ mensaje: "ID de mantenimiento inválido." });
-    return;
-  }
-
   const { notas_cierre } = req.body as { notas_cierre?: string };
   const connection = await pool.getConnection();
 
@@ -220,10 +188,10 @@ export const cerrarMantenimiento = async (
       Number(eq.cantidad_disponible) + cantReintegrar,
     );
     const nuevoEstado =
-      eq.estado === "Baja"
-        ? "Baja"
+      eq.estado === ESTADOS_EQUIPO.BAJA
+        ? ESTADOS_EQUIPO.BAJA
         : nuevaDisponible > 0
-          ? "Disponible"
+          ? ESTADOS_EQUIPO.DISPONIBLE
           : eq.estado;
 
     await connection.execute(

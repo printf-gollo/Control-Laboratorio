@@ -3,18 +3,7 @@ import { RowDataPacket } from "mysql2";
 import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
 import { pool } from "../db";
-
-const TIPOS_VALIDOS = [
-  "mas-prestados",
-  "vencidos",
-  "inventario",
-  "por-encargado",
-  "mantenimientos-todos",
-  "mantenimientos-activos",
-  "mantenimientos-cerrados",
-] as const;
-
-type TipoReporte = (typeof TIPOS_VALIDOS)[number];
+import { TipoReporte } from "../config/constants";
 
 interface ConfigReporte {
   titulo: string;
@@ -31,16 +20,6 @@ const formatearFechaCorta = (valor: unknown): string => {
     month: "2-digit",
     day: "2-digit",
   });
-};
-
-const validarRangoFechas = (
-  fechaInicio?: string,
-  fechaFin?: string,
-): boolean => {
-  const regexFecha = /^\d{4}-\d{2}-\d{2}$/;
-  if (fechaInicio && !regexFecha.test(fechaInicio)) return false;
-  if (fechaFin && !regexFecha.test(fechaFin)) return false;
-  return true;
 };
 
 async function construirDatosReporte(
@@ -365,18 +344,6 @@ export const obtenerDatosReporte = async (
       ? req.query.fecha_fin
       : undefined;
 
-  if (!TIPOS_VALIDOS.includes(tipo)) {
-    res.status(400).json({ mensaje: "Tipo de reporte invalido." });
-    return;
-  }
-
-  if (!validarRangoFechas(fechaInicio, fechaFin)) {
-    res
-      .status(400)
-      .json({ mensaje: "Formato de fecha invalido. Usa YYYY-MM-DD." });
-    return;
-  }
-
   try {
     const reporte = await construirDatosReporte(tipo, fechaInicio, fechaFin);
     res.json(reporte);
@@ -400,18 +367,6 @@ export const exportarReporte = async (
     typeof req.query.fecha_fin === "string" && req.query.fecha_fin !== ""
       ? req.query.fecha_fin
       : undefined;
-
-  if (!TIPOS_VALIDOS.includes(tipo)) {
-    res.status(400).json({ mensaje: "Tipo de reporte invalido." });
-    return;
-  }
-
-  if (!validarRangoFechas(fechaInicio, fechaFin)) {
-    res
-      .status(400)
-      .json({ mensaje: "Formato de fecha invalido. Usa YYYY-MM-DD." });
-    return;
-  }
 
   try {
     const reporte = await construirDatosReporte(tipo, fechaInicio, fechaFin);
